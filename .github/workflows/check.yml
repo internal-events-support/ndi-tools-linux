@@ -1,0 +1,57 @@
+# Checks every pull request, and main: the app, its native addons, the VLC plugin and the tests have to build and pass.
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Build tools (VLC plugin headers)
+        run: sudo apt-get update -q && sudo apt-get install -y -q libvlccore-dev
+
+      - run: npm ci
+
+      - name: Fetch NDI 6 SDK for Linux
+        timeout-minutes: 10
+        run: |
+          bash node_modules/@neriftafu/app-core/native/ndi/fetch-sdk-linux.sh . "$RUNNER_TEMP/ndi-sdk"
+          echo "NDI_SDK_DIR=$RUNNER_TEMP/ndi-sdk" >> "$GITHUB_ENV"
+
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+      - name: Check the NDI addon sends and receives, and the VLC plugin loads
+        run: |
+          NDI_RUNTIME_DIR_V6="$PWD/ndi-runtime" node -e "
+            const m = require('./build/Release/neriftafu_ndi.node');
+            const st = m.load(); if (!st.ok) throw new Error(st.error);
+            const s = new m.Sender('CHECK ' + process.pid, { idleMs: 0 });
+            s.sendVideo(new Uint8Array(64 * 36 * 2), 64, 36, 'UYVY');
+            const r = new m.Receiver('X (none)', { audio: true });
+            console.log('NDI', st.version, JSON.stringify(r.stats()));
+            r.destroy(); s.destroy();"
+          node -e "console.log(require('./build/Release/ndi_tools_v4l2.node').list())"
+          nm -D --defined-only vlc/out/libndi_plugin.so | grep -E 'vlc_entry__3_0_0f$'
+          nm -D --defined-only vlc/out/libndi_plugin.so | grep -E 'vlc_entry__3_0_0ft64$'

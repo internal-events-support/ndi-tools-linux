@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { rcGet, rcSet } from '../src/main/vlc';
+import { cells, LAYOUTS, stage } from '../src/ui/layouts';
+import { columns, timecode, tone } from '../src/ui/patterngen';
+
+test('VLC preferences: reading and setting lines in vlcrc', () => {
+  const rc = '[core]\n#vout=\n# aout=\naout=pulse\n';
+  assert.equal(rcGet(rc, 'vout'), '');
+  assert.equal(rcGet(rc, 'aout'), 'pulse');
+  let r = rcSet(rc, 'vout', 'ndi');
+  r = rcSet(r, 'aout', 'ndi');
+  assert.equal(rcGet(r, 'vout'), 'ndi');
+  assert.equal(rcGet(r, 'aout'), 'ndi');
+  assert.equal((r.match(/^#?vout=/gm) ?? []).length, 1);
+  // Back to VLC's own outputs: commented out.
+  r = rcSet(r, 'vout', '');
+  assert.equal(rcGet(r, 'vout'), '');
+  assert.match(r, /^#vout=$/m);
+  // A setting that isn't there yet is added.
+  assert.equal(rcGet(rcSet('', 'ndi-name', 'Stage left'), 'ndi-name'), 'Stage left');
+});
+
+test('multiviewer layouts have their number of tiles, inside the picture, not overlapping', () => {
+  for (const l of LAYOUTS) {
+    const cs = cells(l.id);
+    assert.equal(cs.length, l.tiles, l.id);
+    let area = 0;
+    for (const c of cs) {
+      assert.ok(c.x >= 0 && c.y >= 0 && c.x + c.w <= 1 + 1e-9 && c.y + c.h <= 1 + 1e-9, `${l.id} inside`);
+      area += c.w * c.h;
+    }
+    for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
+      const a = cs[i], b = cs[j];
+      const overlap = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+      assert.ok(overlap < 1e-9, `${l.id}: tiles ${i} and ${j} overlap`);
+    }
+    // Grids fill the picture; side by side is a band through the middle.
+    assert.ok(area <= 1 + 1e-9 && area >= (l.id === '2' ? 0.5 - 1e-9 : 1 - 1e-9), `${l.id} area ${area}`);
+  }
+  const st = stage(1920, 1200);
+  assert.equal(st.w, 1920);
+  assert.equal(st.h, 1080);
+  assert.equal(st.y, 60);
+});
+
+test('pattern columns cover the width exactly', () => {
+  for (const [w, n] of [[1920, 7], [1280, 8], [3840, 11], [1366, 7]]) {
+    const c = columns(w, n);
+    assert.equal(c.length, n);
+    assert.equal(c[0][0], 0);
+    for (let i = 1; i < n; i++) assert.equal(c[i][0], c[i - 1][0] + c[i - 1][1]);
+    assert.equal(c[n - 1][0] + c[n - 1][1], w);
+  }
+});
+
+test('timecode counts whole frames', () => {
+  assert.equal(timecode(0, 25), '00:00:00:00');
+  assert.equal(timecode(24, 25), '00:00:00:24');
+  assert.equal(timecode(25, 25), '00:00:01:00');
+  assert.equal(timecode(25 * 3661 + 7, 25), '01:01:01:07');
+  assert.equal(timecode(30, 30000 / 1001), '00:00:01:00');
+});
+
+test('tones: level, the left channel’s break, and the sync beep', () => {
+  const rate = 48000;
+  const peak = (a: Float32Array, from: number, to: number) => a.subarray(from, to).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  const t = tone('tone', 0, rate, rate, 2, -20);
+  assert.ok(Math.abs(peak(t, 0, rate) - 0.1) < 0.001, '-20 dBFS is 0.1');
+  assert.ok(Math.abs(peak(t, rate, rate * 2) - 0.1) < 0.001, 'both channels');
+  // Ident: left is silent for the first 250 ms of every 3 s, right never is.
+  const id = tone('ident', 0, rate, rate, 2, -18);
+  assert.equal(peak(id, 0, rate * 0.25), 0);
+  assert.ok(peak(id, rate * 0.3, rate) > 0.1);
+  assert.ok(peak(id, rate, rate + rate * 0.25) > 0.1);
+  // Sync: 100 ms of tone at the start of each second, aligned to whole seconds.
+  const sy = tone('sync', rate * 5 - 100, 1000, rate, 1, -20);
+  assert.equal(peak(sy, 0, 100), 0);
+  assert.ok(peak(sy, 100, 1000) > 0.09);
+  assert.equal(peak(tone('off', 0, 512, rate, 2, -20), 0, 1024), 0);
+});

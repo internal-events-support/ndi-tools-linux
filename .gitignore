@@ -1,0 +1,12 @@
+node_modules/
+build/
+dist/
+*.log
+tmp/
+release/
+static/css/tokens.css
+static/css/settings.css
+static/css/window.css
+ndi-runtime/
+vlc/out/
+test/.out/

@@ -1,0 +1,40 @@
+{
+  "name": "ndi-tools-linux",
+  "version": "1.0.0",
+  "description": "NDI tools for Linux: Studio Monitor, Screen Capture, Test Patterns, Webcam Input, Access Manager and NDI for VLC",
+  "homepage": "https://github.com/internal-events-support/ndi-tools-linux",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/internal-events-support/ndi-tools-linux.git"
+  },
+  "main": "dist/main/main.js",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "productName": "NDI Tools for Linux",
+  "author": "neriftafu",
+  "scripts": {
+    "build:native": "node scripts/build-native.js",
+    "build:app": "node scripts/build.js",
+    "build:vlc": "make -C vlc",
+    "build": "npm run build:native && npm run build:app && npm run build:vlc",
+    "start": "npm run build:app && electron .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node scripts/test.js",
+    "icons": "electron scripts/build-icons.js",
+    "dist:linux": "npm run build && electron-builder --linux --publish never"
+  },
+  "devDependencies": {
+    "@neriftafu/app-core": "github:internal-events-support/neriftafu-app-core#v0.5.0",
+    "@types/node": "^22.20.5",
+    "electron": "^45.3.2",
+    "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
+    "esbuild": "^0.25.12",
+    "node-gyp": "^11.5.0",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "node-addon-api": "^8.9.2"
+  }
+}

@@ -1,0 +1,93 @@
+// What the main process and the windows share.
+import type { UpdateState } from '@neriftafu/app-core/shared/update';
+
+export type { UpdateState };
+
+export type ToolId = 'monitor' | 'capture' | 'patterns' | 'webcam' | 'access' | 'vlc';
+
+export interface ToolInfo {
+  id: ToolId;
+  name: string;
+  /** One line on the launcher. */
+  blurb: string;
+  icon: string;
+  /** Several windows of it can be open, each its own source or monitor. */
+  many: boolean;
+}
+
+export const TOOLS: ToolInfo[] = [
+  { id: 'monitor', name: 'Studio Monitor', blurb: 'Watch and listen to NDI sources, one at a time or as a multiviewer.', icon: 'monitor', many: true },
+  { id: 'capture', name: 'Screen Capture', blurb: 'Send a screen, a window or a camera on this computer as an NDI source.', icon: 'screen', many: true },
+  { id: 'patterns', name: 'Test Patterns', blurb: 'Send colour bars, grids and tone as an NDI source.', icon: 'palette', many: true },
+  { id: 'webcam', name: 'Webcam Input', blurb: 'Use an NDI source as a webcam and microphone in video-call apps.', icon: 'videoCam', many: false },
+  { id: 'access', name: 'Access Manager', blurb: 'Choose which groups and networks NDI uses on this computer.', icon: 'people', many: false },
+  { id: 'vlc', name: 'NDI for VLC', blurb: 'Send what VLC plays as an NDI source.', icon: 'film', many: false },
+];
+
+export interface Settings {
+  autoUpdate: boolean;
+  /** Tool windows that were open, opened again at start. */
+  reopen: { tool: ToolId; key: string }[];
+  /** Each tool window's own settings, by its key (e.g. "monitor-2"). */
+  tools: Record<string, unknown>;
+}
+
+export interface Source {
+  /** The full NDI name: "COMPUTER (name)". */
+  name: string;
+  address: string;
+}
+
+export interface NdiInfo {
+  ok: boolean;
+  version: string;
+  error: string;
+}
+
+export interface LogLine {
+  t: number;
+  level: 'info' | 'warn' | 'error';
+  from: string;
+  text: string;
+}
+
+/** A tool window that is open, for the launcher. */
+export interface OpenTool {
+  tool: ToolId;
+  key: string;
+  /** What it's doing, e.g. "Sending SCREEN 1". */
+  status: string;
+}
+
+export interface VlcState {
+  /** Where VLC is, or '' when it isn't installed. */
+  vlc: string;
+  version: string;
+  /** VLC from the Snap store: it can't load outside plugins. */
+  snap: boolean;
+  /** The plugin is in VLC's plugin folder. */
+  installed: boolean;
+  /** The plugin the app carries, to install from. */
+  bundled: string;
+  /** VLC sends to NDI by default (its preferences say so). */
+  isDefault: boolean;
+  name: string;
+}
+
+export interface WebcamSystem {
+  /** v4l2loopback is installed (the module exists). */
+  moduleInstalled: boolean;
+  /** It's loaded and has a device. */
+  devices: { path: string; name: string }[];
+  secureBoot: boolean;
+  /** pactl is there, for the virtual microphone. */
+  pactl: boolean;
+  /** The virtual microphone exists now. */
+  mic: boolean;
+}
+
+export interface ScreenSource {
+  id: string;
+  name: string;
+  thumbnail: string;
+}

@@ -1,0 +1,98 @@
+# Builds the AppImage and .deb and publishes a GitHub Release whenever a version tag (v*.*.*) is pushed. Cut a
+# version with:
+#   npm version <patch|minor|major|x.y.z> && git push --follow-tags
+# Run by hand without a tag for a trial build: the packages are kept on the run and nothing is released.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to (re)build, e.g. v1.0.0. Empty = trial build, nothing released'
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TAG: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG || github.ref }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Check tag matches package.json version
+        if: env.TAG != ''
+        run: |
+          v=$(node -p "require('./package.json').version")
+          [ "v$v" = "$TAG" ] || { echo "::error::Tag $TAG != package.json v$v"; exit 1; }
+
+      - name: Build tools (VLC plugin headers)
+        run: sudo apt-get update -q && sudo apt-get install -y -q libvlccore-dev
+
+      - run: npm ci
+
+      - name: Fetch NDI 6 SDK for Linux
+        timeout-minutes: 10
+        run: |
+          bash node_modules/@neriftafu/app-core/native/ndi/fetch-sdk-linux.sh . "$RUNNER_TEMP/ndi-sdk"
+          echo "NDI_SDK_DIR=$RUNNER_TEMP/ndi-sdk" >> "$GITHUB_ENV"
+
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Build the AppImage and .deb
+        run: npm run dist:linux
+
+      - name: Check the package carries libndi and the VLC plugin, and the app starts
+        run: |
+          ls -l release/linux-unpacked/resources/ndi/libndi.so.6 release/linux-unpacked/resources/vlc/libndi_plugin.so
+          dpkg-deb -I release/*.deb | grep -E 'Recommends|Suggests'
+          dpkg-deb -e release/*.deb "$RUNNER_TEMP/control" && grep -q libndi_plugin.so "$RUNNER_TEMP/control/postinst"
+          xvfb-run -a release/linux-unpacked/ndi-tools-linux --no-sandbox --remote-debugging-port=9333 > "$RUNNER_TEMP/app.log" 2>&1 &
+          run=$!
+          ok=0
+          for i in $(seq 1 40); do
+            sleep 1
+            if curl -sf --max-time 2 http://127.0.0.1:9333/json | grep -q index.html && grep -q 'NDI .* ready' "$RUNNER_TEMP/app.log"; then ok=1; break; fi
+          done
+          pkill -P $run || true; kill $run || true
+          cat "$RUNNER_TEMP/app.log"
+          [ $ok = 1 ] || { echo '::error::The app did not start, or NDI did not load'; exit 1; }
+
+      - name: Keep the trial build
+        if: env.TAG == ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: NDI-Tools-for-Linux-trial
+          path: |
+            release/*.AppImage
+            release/*.deb
+          retention-days: 7
+
+      - name: Publish GitHub Release
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # latest-linux.yml goes last: installed copies look for updates in it.
+        run: |
+          files=(release/*.AppImage release/*.deb)
+          pre=() feed=(release/latest-linux.yml)
+          if [[ "$TAG" == *-* ]]; then pre=(--prerelease) feed=(); fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+            for f in "${feed[@]}"; do gh release upload "$TAG" "$f" --clobber; done
+          else
+            gh release create "$TAG" "${files[@]}" "${feed[@]}" "${pre[@]}" --title "NDI Tools for Linux $TAG" --generate-notes
+          fi
