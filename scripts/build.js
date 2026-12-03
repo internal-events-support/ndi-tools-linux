@@ -6,7 +6,7 @@ const core = require('@neriftafu/app-core/build');
 const root = path.join(__dirname, '..');
 const at = (p) => path.join(root, p);
 const version = 'v' + require('../package.json').version;
-const PAGES = ['launcher', 'settings', 'monitor', 'capture', 'patterns', 'webcam', 'access', 'vlc', 'discovery'];
+const PAGES = ['launcher', 'settings', 'monitor', 'capture', 'patterns', 'webcam', 'access', 'vlc', 'discovery', 'router'];
 
 const common = { ...core.esbuildOptions, bundle: true, sourcemap: true, logLevel: 'warning', define: { __APP_VERSION__: JSON.stringify(version) } };
 const node = { ...common, platform: 'node', target: 'node22', format: 'cjs', external: ['electron'] };

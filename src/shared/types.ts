@@ -3,7 +3,7 @@ import type { UpdateState } from '@neriftafu/app-core/shared/update';
 
 export type { UpdateState };
 
-export type ToolId = 'monitor' | 'capture' | 'patterns' | 'webcam' | 'access' | 'vlc' | 'discovery';
+export type ToolId = 'monitor' | 'capture' | 'patterns' | 'webcam' | 'access' | 'vlc' | 'discovery' | 'router';
 
 export interface ToolInfo {
   id: ToolId;
@@ -25,6 +25,7 @@ export const TOOLS: ToolInfo[] = [
   { id: 'access', name: 'Access Manager', blurb: 'Choose which groups and networks NDI uses on this computer.', icon: 'people', many: false },
   { id: 'vlc', name: 'NDI for VLC', blurb: 'Opens VLC sending what it plays as an NDI source.', icon: 'film', many: false },
   { id: 'discovery', name: 'Discovery Server', blurb: 'Run an NDI discovery server, for networks where sources aren’t found on their own.', icon: 'database', many: false },
+  { id: 'router', name: 'Router', blurb: 'NDI sources of your own, each switched to any of eight others.', icon: 'route', many: false },
 ];
 
 export interface Settings {

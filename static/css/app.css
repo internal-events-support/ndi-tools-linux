@@ -63,6 +63,42 @@ body.app #app.no-top.no-bar { grid-template-rows: minmax(0, 1fr); }
 .tool-card[data-tool="access"] .tool-ico { background: linear-gradient(160deg, #6f7d8c, #46505c); }
 .tool-card[data-tool="vlc"] .tool-ico { background: linear-gradient(160deg, #f08a2c, #c4570f); }
 .tool-card[data-tool="discovery"] .tool-ico { background: linear-gradient(160deg, #2bb3c0, #157a86); }
+.tool-card[data-tool="router"] .tool-ico { background: linear-gradient(160deg, #d95b8f, #9c2f5c); }
+
+/* ---------- Router ---------- */
+.rt { height: 100%; display: grid; grid-template-columns: minmax(250px, 1.5fr) minmax(220px, 1.2fr) minmax(190px, 1fr) 120px; gap: 14px; padding: 16px; min-height: 0; }
+.rt-col { display: flex; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; }
+.rt h2 { margin: 0; font-size: var(--fs-sm); font-weight: 700; color: var(--text-2); }
+.rt-head { display: flex; align-items: center; justify-content: space-between; }
+.rt-sources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.rt-src { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 10px 10px 34px; min-height: 64px; min-width: 0; border-radius: 10px; border: 2px solid transparent; background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: default; }
+.rt-src:hover { border-color: var(--border-strong); }
+.rt-src.on { border-color: var(--blue); background: #24344d; }
+.rt-src.away .rt-name { color: var(--text-3); }
+.rt-num { position: absolute; left: 10px; top: 10px; font-size: var(--fs-xs); font-weight: 700; color: var(--text-3); }
+.rt-name { font-size: var(--fs-sm); font-weight: 600; max-width: calc(100% - 20px); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.rt-machine { font-size: var(--fs-xxs); color: var(--text-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-to { position: absolute; right: 6px; top: 6px; display: flex; gap: 3px; }
+.rt-to i { font-style: normal; font-size: 10px; font-weight: 700; width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; background: var(--blue); color: #fff; }
+.rt-preview { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.rt-preview-box { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; }
+.rt-preview-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.rt-preview-msg { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; color: var(--text-2); font-size: var(--fs-sm); }
+.rt-preview-msg:empty { display: none; }
+.rt-preview-name { font-size: var(--fs-xs); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-outputs { display: flex; flex-direction: column; gap: 8px; }
+.rt-out { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 10px 10px 10px 34px; border-radius: 10px; border: 2px solid transparent; background: var(--panel); cursor: default; }
+.rt-out.on { border-color: var(--blue); }
+.rt-out-top { display: flex; align-items: center; }
+.rt-out-name { width: 100%; background: transparent; border: 1px solid transparent; border-radius: 4px; color: var(--text); font-weight: 600; padding: 2px 4px; margin-left: -5px; }
+.rt-out-name:hover, .rt-out-name:focus { border-color: var(--border-strong); background: #1c1c1c; }
+.rt-out-src { font-size: var(--fs-xs); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-out-n { font-size: var(--fs-xxs); color: var(--text-3); }
+.rt-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rt-preset { height: 44px; border-radius: 8px; border: 2px solid transparent; background: var(--panel); color: var(--text-3); font: inherit; font-weight: 700; }
+.rt-preset.set { color: var(--text); }
+.rt-preset.storing { border-color: var(--blue); }
+@media (max-width: 900px) { .rt { grid-template-columns: 1fr 1fr; grid-auto-rows: min-content; overflow-y: auto; } }
 .tool-name { font-size: 15px; font-weight: 600; }
 .tool-blurb { color: var(--text-2); font-size: var(--fs-sm); line-height: 1.35; flex: 1; }
 .tool-actions { display: flex; align-items: center; gap: 8px; }
