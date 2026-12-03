@@ -24,6 +24,8 @@ export function frame(title: string, opts: { center?: Child; right?: Child[]; le
 
 let toastBox: HTMLElement | null = null;
 export function toast(text: string, kind: 'ok' | 'bad' = 'ok'): void {
+  // Problems are kept in Settings > Activity too, for after the toast has gone.
+  if (kind === 'bad') nt.log('warn', text);
   toastBox ??= document.body.appendChild(h('div.toasts'));
   const t = h(`div.toast.${kind}`, icon(kind === 'bad' ? 'warn' : 'checkCircle'), h('span', text));
   toastBox.append(t);

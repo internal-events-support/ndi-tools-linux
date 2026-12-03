@@ -67,7 +67,9 @@ async function start(): Promise<void> {
     return;
   }
   const track = stream.getVideoTracks()[0];
-  if (s.maxHeight) await track.applyConstraints({ height: { max: s.maxHeight }, frameRate: { max: rate().n / rate().d } }).catch(() => undefined);
+  // Up to the largest size, keeping the shape. Chrome picks a smaller size than it could unless it's asked for the
+  // height and allowed the width too (measured on GNOME: 1440×810 with a height limit alone, 1920×1080 like this).
+  if (s.maxHeight) await track.applyConstraints({ height: { ideal: s.maxHeight, max: s.maxHeight }, width: { max: Math.round((s.maxHeight * 32) / 9) }, frameRate: { max: rate().n / rate().d } }).catch(() => undefined);
   track.addEventListener('ended', () => { nt.log('info', `${what} stopped being shared`); stop(); render(); });
   video.srcObject = stream;
   sender = new lib.ndi.Sender(s.name.trim() || 'Screen', { idleMs: 0 });
@@ -97,12 +99,13 @@ async function chooseScreen(): Promise<string> {
   const list = (await call<ScreenSource[]>('screens')) ?? [];
   msg.textContent = '';
   if (!list.length) return '';
-  if (list.length === 1) { await call('chooseScreen', list[0].id); return list[0].name; }
+  // On Wayland the desktop's own dialog has chosen, and gives no name for it.
+  if (list.length === 1) { await call('chooseScreen', list[0].id); return list[0].name || 'Shared screen'; }
   return new Promise((resolve) => {
     const picker = h('div.picker');
     for (const sc of list) {
       const b = h('button.pick', sc.thumbnail ? h('img', { src: sc.thumbnail }) : h('div.ph', 'No preview'), h('span', sc.name));
-      b.addEventListener('click', () => { picker.remove(); void call('chooseScreen', sc.id).then(() => resolve(sc.name)); });
+      b.addEventListener('click', () => { picker.remove(); void call('chooseScreen', sc.id).then(() => resolve(sc.name || 'Shared screen')); });
       picker.append(b);
     }
     const cancel = button('Cancel', () => { picker.remove(); resolve(''); });
@@ -158,9 +161,9 @@ async function startAudio(): Promise<void> {
     let label = s.audio;
     if (s.audio === 'system') label = (await call<string>('systemSound')) ?? '';
     if (!label) return;
-    // The new source can take a moment to appear.
+    // A new source can take a few seconds to reach the browser's list.
     let dev: MediaDeviceInfo | undefined;
-    for (let i = 0; i < 10 && !dev; i++) {
+    for (let i = 0; i < 25 && !dev; i++) {
       dev = (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === 'audioinput' && d.label === label);
       if (!dev) await new Promise((r) => setTimeout(r, 200));
     }

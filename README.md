@@ -24,6 +24,12 @@ Download the `.deb` (Ubuntu, Debian) or the AppImage from the
 sudo apt install ./NDI-Tools-for-Linux-amd64.deb
 ```
 
+The AppImage needs FUSE 2, which Ubuntu 24.04 and later don't have by default:
+
+```bash
+sudo apt install libfuse2t64
+```
+
 The app carries the NDI library: Linux has no NDI runtime to install. The `.deb` also puts the NDI plugin into VLC
 (VLC 3 from apt; VLC from the Snap store can't load outside plugins). From the AppImage, NDI for VLC installs the
 plugin itself.

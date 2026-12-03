@@ -70,9 +70,9 @@ function setSource(src: string): void {
 async function setMic(on: boolean): Promise<void> {
   if (on) {
     await call('webcamMic', true);
-    await player.setOutput(MIC_SINK);
+    await player.setOutput(MIC_SINK, true);
   } else {
-    await player.setOutput('__none__');
+    await player.setOutput('__none__', true);
     await call('webcamMic', false);
   }
 }

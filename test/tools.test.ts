@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { rcGet, rcSet } from '../src/main/vlc';
+import { props } from '../src/main/webcam';
 import { cells, LAYOUTS, stage } from '../src/ui/layouts';
 import { columns, timecode, tone } from '../src/ui/patterngen';
 
@@ -78,4 +79,10 @@ test('tones: level, the left channel’s break, and the sync beep', () => {
   assert.equal(peak(sy, 0, 100), 0);
   assert.ok(peak(sy, 100, 1000) > 0.09);
   assert.equal(peak(tone('off', 0, 512, rate, 2, -20), 0, 1024), 0);
+});
+
+test('virtual device names are quoted the way pactl hands them to its module', () => {
+  assert.equal(props('sink', 'NDI Webcam Audio (to the microphone)'), `sink_properties="device.description='NDI Webcam Audio (to the microphone)'"`);
+  // Quotes in a name would end the quoting early: they're left out.
+  assert.equal(props('source', `Bob's "mic"`), `source_properties="device.description='Bobs mic'"`);
 });

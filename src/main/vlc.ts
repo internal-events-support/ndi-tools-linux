@@ -89,6 +89,8 @@ export class Vlc {
       const cache = path.join(path.dirname(d), 'vlc-cache-gen');
       return `rm -f '${path.join(d, 'video_output', PLUGIN)}' && { [ -x '${cache}' ] && '${cache}' '${d}' || true; }`;
     });
+    // The copy of libndi put there for the AppImage.
+    if (fs.existsSync(SHARED_LIB_DIR)) steps.push(`rm -rf '${SHARED_LIB_DIR}'`);
     if (!steps.length) return;
     await this.root(steps.join(' && '));
     this.log('info', 'NDI for VLC removed');

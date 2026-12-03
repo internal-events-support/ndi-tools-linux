@@ -14,6 +14,26 @@ const VIDEO_NR = 40;
 export const SINK = 'ndi_webcam_audio';
 export const MIC = 'ndi_webcam_mic';
 export const MIC_LABEL = 'NDI Webcam Audio';
+/** What the window plays into; its monitor is the microphone. */
+export const MIC_SINK_LABEL = 'NDI Webcam Audio (to the microphone)';
+
+/**
+ * A module's name property. pactl hands the module one argument string, so a name with spaces is quoted inside the
+ * property list, and the list itself quoted again: sink_properties="device.description='A name'".
+ */
+export function props(kind: 'sink' | 'source', description: string): string {
+  return `${kind}_properties="device.description='${description.replace(/['"]/g, '')}'"`;
+}
+
+/** Unloads the PulseAudio modules that made sinks or sources with these names. */
+export async function unloadNamed(...names: string[]): Promise<void> {
+  const r = await run('pactl', ['list', 'short', 'modules']);
+  if (!r.ok) return;
+  for (const line of r.out.split('\n')) {
+    const [id, , args = ''] = line.split('\t');
+    if (names.some((n) => new RegExp(`(sink|source)_name=${n}(\\s|$)`).test(args))) await run('pactl', ['unload-module', id]);
+  }
+}
 
 const run = (cmd: string, args: string[], timeout = 15e3): Promise<{ ok: boolean; out: string; code: number }> =>
   new Promise((res) => execFile(cmd, args, { timeout }, (e, out, err) => res({ ok: !e, out: String(out) + String(err), code: e ? Number((e as { code?: number }).code ?? 1) : 0 })));
@@ -72,16 +92,17 @@ export class Webcam {
       for (const m of this.modules.splice(0).reverse()) await run('pactl', ['unload-module', String(m)]);
       return;
     }
-    if (await this.micExists()) return;
+    if (this.modules.length && await this.micExists()) return;
+    // Left from a run that ended without tidying up: replaced, so its names are right.
+    await unloadNamed(SINK, MIC);
     const load = async (args: string[]) => {
       const r = await run('pactl', ['load-module', ...args]);
       const n = Number(r.out.trim());
       if (!r.ok || !Number.isInteger(n)) throw new Error(`The virtual microphone could not be made: ${r.out.trim()}`);
       this.modules.push(n);
     };
-    const desc = (s: string) => `device.description="${s}"`;
-    await load(['module-null-sink', `sink_name=${SINK}`, `sink_properties=${desc(`${MIC_LABEL} (to the microphone)`)}`, 'rate=48000', 'channels=2']);
-    await load(['module-remap-source', `master=${SINK}.monitor`, `source_name=${MIC}`, `source_properties=${desc(MIC_LABEL)}`]);
+    await load(['module-null-sink', `sink_name=${SINK}`, props('sink', MIC_SINK_LABEL), 'rate=48000', 'channels=2']);
+    await load(['module-remap-source', `master=${SINK}.monitor`, `source_name=${MIC}`, props('source', MIC_LABEL)]);
     this.log('info', `Virtual microphone "${MIC_LABEL}" made`);
   }
 

@@ -187,6 +187,8 @@ function openTool(tool: ToolId, key = '', init?: Record<string, unknown>): strin
   win.on('move', keep);
   win.on('closed', () => {
     tools.delete(key);
+    // The virtual microphone is Webcam Input's: it goes when the window does.
+    if (tool === 'webcam' && !quitting) void webcam.setMic(false);
     if (!quitting) { settings.reopen = settings.reopen.filter((r) => r.key !== key); save(); }
     broadcastTools();
     if (!tools.size && !launcher) app.quit();
@@ -300,14 +302,29 @@ ipcMain.on('log', (e, level: LogLine['level'], text: string) => {
 
 app.on('second-instance', () => openLauncher());
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { quitting = true; saveNow(); });
+let cleaned = false;
+let exitTimer: NodeJS.Timeout | undefined;
+app.on('before-quit', () => {
+  quitting = true;
+  saveNow();
+  // If anything holds the quit up (a screen chosen in the desktop's dialog but never used can), it ends anyway.
+  exitTimer ??= setTimeout(() => {
+    log('warn', 'The app did not end by itself after quitting; ending it');
+    void Promise.allSettled([webcam.dispose(), disposeSystemSound()]).finally(() => app.exit(0));
+  }, 5000);
+});
 app.on('will-quit', (e) => {
   // The virtual microphone and system-sound source go with the app.
-  if ((app as unknown as { cleaned?: boolean }).cleaned) return;
+  if (cleaned) return;
   e.preventDefault();
-  (app as unknown as { cleaned?: boolean }).cleaned = true;
-  void Promise.all([webcam.dispose(), disposeSystemSound()]).finally(() => app.quit());
+  cleaned = true;
+  log('info', 'Quitting');
+  void Promise.allSettled([webcam.dispose(), disposeSystemSound()]).then((r) => {
+    for (const x of r) if (x.status === 'rejected') console.error('Tidying up:', x.reason);
+  }).finally(() => app.quit());
 });
+// Ended by the system (logging out, shutting down, kill): the same way as quitting, so the virtual devices go too.
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(sig, () => app.quit());
 app.on('quit', (_e, code) => { if (!code) try { updater?.quit(updateNow); } catch { /* it is still there for next time */ } });
 
 void app.whenReady().then(() => {
