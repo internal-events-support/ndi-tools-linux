@@ -69,10 +69,8 @@ const DEFAULTS: Settings = { autoUpdate: true, reopen: [], tools: {} };
 let settings: Settings = DEFAULTS;
 try { settings = { ...DEFAULTS, ...(JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')) as Partial<Settings>) }; } catch { /* first run */ }
 // Webcam Input was one window ("webcam") before there were four cameras: it becomes camera 1.
-if (settings.tools.webcam && !settings.tools['webcam-1']) {
-  settings.tools['webcam-1'] = settings.tools.webcam;
-  if (settings.tools['webcam:bounds']) settings.tools['webcam-1:bounds'] = settings.tools['webcam:bounds'];
-}
+if (settings.tools.webcam && !settings.tools['webcam-1']) settings.tools['webcam-1'] = settings.tools.webcam;
+if (settings.tools['webcam:bounds'] && !settings.tools['webcam-1:bounds']) settings.tools['webcam-1:bounds'] = settings.tools['webcam:bounds'];
 delete settings.tools.webcam;
 delete settings.tools['webcam:bounds'];
 settings.reopen = settings.reopen.map((r) => (r.key === 'webcam' ? { ...r, key: 'webcam-1' } : r));
