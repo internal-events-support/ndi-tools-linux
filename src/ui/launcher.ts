@@ -17,15 +17,9 @@ function renderTools(): void {
   for (const t of TOOLS) {
     const mine = open.filter((o) => o.tool === t.id);
     const openBtn = button(mine.length && !t.many ? 'Show' : mine.length ? 'Open another' : 'Open', () => void call('openTool', t.id), mine.length && t.many ? '' : 'primary');
-    const list = h('div.tool-open', ...mine.map((o) => {
-      const b = h('button', h(`span.dot${o.status ? '.ok' : ''}`), h('span', o.status || 'Open, not sending or showing anything'));
-      b.addEventListener('click', () => void call('focusTool', o.key));
-      return b;
-    }));
     grid.append(h('article.tool-card', { dataset: { tool: t.id } },
       h('div.tool-head', h('div.tool-ico', icon(t.icon)), h('div.tool-name', t.name)),
       h('div.tool-blurb', t.blurb),
-      mine.length ? list : null,
       h('div.tool-actions', openBtn)));
   }
 }
