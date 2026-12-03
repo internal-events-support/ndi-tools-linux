@@ -18,7 +18,7 @@ module.exports = builderConfig({
     linux: {
       target: [{ target: 'AppImage', arch: ['x64'] }, { target: 'deb', arch: ['x64'] }],
       extraResources: [
-        { from: 'ndi-runtime', to: 'ndi', filter: ['libndi.so*'] },
+        { from: 'ndi-runtime', to: 'ndi', filter: ['libndi.so*', 'ndi-discovery-server'] },
         { from: 'vlc/out', to: 'vlc', filter: ['*.so'] },
       ],
     },

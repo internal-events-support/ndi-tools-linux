@@ -3,7 +3,7 @@ import type { UpdateState } from '@neriftafu/app-core/shared/update';
 
 export type { UpdateState };
 
-export type ToolId = 'monitor' | 'capture' | 'patterns' | 'webcam' | 'access' | 'vlc';
+export type ToolId = 'monitor' | 'capture' | 'patterns' | 'webcam' | 'access' | 'vlc' | 'discovery';
 
 export interface ToolInfo {
   id: ToolId;
@@ -21,7 +21,8 @@ export const TOOLS: ToolInfo[] = [
   { id: 'patterns', name: 'Test Patterns', blurb: 'Send colour bars, grids and tone as an NDI source.', icon: 'palette', many: true },
   { id: 'webcam', name: 'Webcam Input', blurb: 'Use an NDI source as a webcam and microphone in video-call apps.', icon: 'videoCam', many: false },
   { id: 'access', name: 'Access Manager', blurb: 'Choose which groups and networks NDI uses on this computer.', icon: 'people', many: false },
-  { id: 'vlc', name: 'NDI for VLC', blurb: 'Send what VLC plays as an NDI source.', icon: 'film', many: false },
+  { id: 'vlc', name: 'NDI for VLC', blurb: 'Opens VLC sending what it plays as an NDI source.', icon: 'film', many: false },
+  { id: 'discovery', name: 'Discovery Server', blurb: 'Run an NDI discovery server, for networks where sources aren’t found on their own.', icon: 'database', many: false },
 ];
 
 export interface Settings {

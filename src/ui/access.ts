@@ -65,9 +65,13 @@ const PANES: Record<string, { label: string; icon: string; build: () => HTMLElem
       row('Receivers on this computer look in', chips(form.recvGroups, 'Add a group'), 'They only see sources in one of these groups', true),
     ], 'Groups split the NDI sources on a network, for example by room or show. Every computer starts in the group “Public”. A source in no group a receiver looks in stays hidden from it.'),
   ] },
-  find: { label: 'Finding sources', icon: 'search', build: () => [
-    section('Discovery servers', [row('Servers', chips(form.discovery, 'Address or address:port'), 'Port 5959 unless given', true)],
-      'A discovery server lists the NDI sources on a network, for networks where sources aren’t found on their own (no multicast DNS). Several can be given for redundancy.'),
+  discovery: { label: 'Discovery', icon: 'database', build: () => [
+    section('Discovery servers', [
+      row('Servers', chips(form.discovery, 'Address or address:port'), 'Port 5959 unless given', true),
+      row('Run a discovery server on this computer', button('Open Discovery Server', () => void call('openTool', 'discovery'), 'sm')),
+    ], 'A discovery server lists the NDI sources on a network, for networks where sources aren’t found on their own (no multicast DNS). With one set, sources on this computer register with it, and receivers here find sources through it as well as on their own. Several can be given for redundancy.'),
+  ] },
+  find: { label: 'Other computers', icon: 'search', build: () => [
     section('Other computers', [row('Look for sources on', chips(form.remoteIps, 'Computer’s address'), 'Each computer is asked for its sources directly', true)],
       'For computers on other subnets, or where multicast DNS doesn’t reach. Their sources then appear as if they were on this network.'),
     section(`Sources found now (${found.length})`, [h('div.s-row', foundBox)], 'What NDI Tools sees with the settings it started with.'),

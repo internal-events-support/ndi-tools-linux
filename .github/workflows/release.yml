@@ -55,9 +55,9 @@ jobs:
       - name: Build the AppImage and .deb
         run: npm run dist:linux
 
-      - name: Check the package carries libndi and the VLC plugin, and the app starts
+      - name: Check the package carries libndi, the discovery server and the VLC plugin, and the app starts
         run: |
-          ls -l release/linux-unpacked/resources/ndi/libndi.so.6 release/linux-unpacked/resources/vlc/libndi_plugin.so
+          ls -l release/linux-unpacked/resources/ndi/libndi.so.6 release/linux-unpacked/resources/ndi/ndi-discovery-server release/linux-unpacked/resources/vlc/libndi_plugin.so
           dpkg-deb -I release/*.deb | grep -E 'Recommends|Suggests'
           dpkg-deb -e release/*.deb "$RUNNER_TEMP/control" && grep -q libndi_plugin.so "$RUNNER_TEMP/control/postinst"
           xvfb-run -a release/linux-unpacked/ndi-tools-linux --no-sandbox --remote-debugging-port=9333 > "$RUNNER_TEMP/app.log" 2>&1 &

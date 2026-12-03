@@ -17,10 +17,14 @@ function renderTools(): void {
   for (const t of TOOLS) {
     const mine = open.filter((o) => o.tool === t.id);
     const openBtn = button(mine.length && !t.many ? 'Show' : mine.length ? 'Open another' : 'Open', () => void call('openTool', t.id), mine.length && t.many ? '' : 'primary');
+    // NDI for VLC opens VLC itself, sending to NDI; its page (installing the plugin, the source's name) is a click away.
+    const actions = t.id === 'vlc'
+      ? [button('Open VLC', () => void call('vlcOpen'), 'primary'), button('Settings', () => void call('openTool', 'vlc'))]
+      : [openBtn];
     grid.append(h('article.tool-card', { dataset: { tool: t.id } },
       h('div.tool-head', h('div.tool-ico', icon(t.icon)), h('div.tool-name', t.name)),
       h('div.tool-blurb', t.blurb),
-      h('div.tool-actions', openBtn)));
+      h('div.tool-actions', ...actions)));
   }
 }
 

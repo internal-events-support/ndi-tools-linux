@@ -122,6 +122,7 @@ export class Vlc {
     if (!vlc) throw new Error('VLC is not installed');
     const args = ['--vout=ndi', '--aout=ndi', `--ndi-name=${name.trim() || 'VLC'}`, ...files];
     spawn(vlc, args, { detached: true, stdio: 'ignore', env }).unref();
-    this.log('info', `VLC sending ${files.length === 1 ? path.basename(files[0]) : `${files.length} files`} as "${name || 'VLC'}"`);
+    const what = !files.length ? 'what it plays' : files.length === 1 ? path.basename(files[0]) : `${files.length} files`;
+    this.log('info', `VLC sending ${what} as "${name || 'VLC'}"`);
   }
 }

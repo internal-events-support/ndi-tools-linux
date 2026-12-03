@@ -86,3 +86,12 @@ test('virtual device names are quoted the way pactl hands them to its module', (
   // Quotes in a name would end the quoting early: they're left out.
   assert.equal(props('source', `Bob's "mic"`), `source_properties="device.description='Bobs mic'"`);
 });
+
+test('the discovery server’s output is read: port, sources and counts', async () => {
+  const { parseLine } = await import('../src/main/discovery');
+  assert.deepEqual(parseLine('    0:00:00 : Running server on port: 5490'), { port: 5490 });
+  assert.deepEqual(parseLine('    0:00:01 : Added Source : UBUNTU (Via discovery)'), { added: 'UBUNTU (Via discovery)' });
+  assert.deepEqual(parseLine('    0:00:06 : Removed Source : UBUNTU (Via discovery)'), { removed: 'UBUNTU (Via discovery)' });
+  assert.deepEqual(parseLine('    0:00:01 : Num of source (legacy) listeners : 1'), { count: ['Num of source (legacy) listeners', 1] });
+  assert.deepEqual(parseLine('NDI Discovery Service v6.4.0.2'), {});
+});

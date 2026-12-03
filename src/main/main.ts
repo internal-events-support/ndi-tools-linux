@@ -9,6 +9,7 @@ import { loadNdi, type NdiFinder } from '@neriftafu/app-core/main/ndi';
 import { mayStart, releasesPage, Updater } from '@neriftafu/app-core/main/updater';
 import { TOOLS, type LogLine, type NdiInfo, type OpenTool, type ScreenSource, type Settings, type Source, type ToolId } from '../shared/types';
 import * as access from './access';
+import { DiscoveryServer } from './discovery';
 import { disposeSystemSound, systemSound } from './sound';
 import { Vlc } from './vlc';
 import { Webcam } from './webcam';
@@ -155,6 +156,7 @@ const SIZES: Record<ToolId, [number, number, number, number]> = {
   webcam: [900, 620, 720, 480],
   access: [820, 640, 680, 480],
   vlc: [700, 560, 600, 420],
+  discovery: [860, 660, 680, 480],
 };
 
 /** Opens a tool. Tools there can be several of get a new window (and key) each time unless `key` names one. */
@@ -189,6 +191,8 @@ function openTool(tool: ToolId, key = '', init?: Record<string, unknown>): strin
     tools.delete(key);
     // The virtual microphone is Webcam Input's: it goes when the window does.
     if (tool === 'webcam' && !quitting) void webcam.setMic(false);
+    // The discovery server runs while its window is open.
+    if (tool === 'discovery' && !quitting) void discovery.stop();
     if (!quitting) { settings.reopen = settings.reopen.filter((r) => r.key !== key); save(); }
     broadcastTools();
     if (!tools.size && !launcher) app.quit();
@@ -224,6 +228,9 @@ const v4l2 = () => {
   return v4l2Mod as never;
 };
 const webcam = new Webcam(v4l2, (l, t) => log(l, t, 'Webcam'));
+const discovery = new DiscoveryServer(
+  app.isPackaged ? path.join(process.resourcesPath, 'ndi', 'ndi-discovery-server') : path.join(ROOT, 'ndi-runtime', 'ndi-discovery-server'),
+  (s) => broadcast('discovery', s), (l, t) => log(l, t, 'Discovery Server'));
 
 let updater: Updater;
 
@@ -268,6 +275,13 @@ const HANDLERS: Record<string, Handler> = {
   vlcInstall: async () => { await vlc.install(ndiLib); broadcast('vlc'); },
   vlcUninstall: async () => { await vlc.uninstall(); broadcast('vlc'); },
   vlcDefault: (_e, on: boolean, name: string) => { vlc.setDefault(on, name); log('info', on ? `VLC now sends to NDI as "${name || 'VLC'}"` : 'VLC uses its own outputs again', 'VLC'); broadcast('vlc'); },
+  /** The launcher's NDI for VLC: VLC, sending to NDI. Without the plugin, the page that installs it. */
+  vlcOpen: async () => {
+    const st = await vlc.state();
+    if (!st.vlc || !st.installed || st.snap) { openTool('vlc'); return 'setup'; }
+    vlc.play([], st.name, process.env);
+    return 'vlc';
+  },
   vlcPlay: async (e, name: string) => {
     const win = BrowserWindow.fromWebContents(e.sender)!;
     const r = await dialog.showOpenDialog(win, { title: 'Play in VLC as NDI', properties: ['openFile', 'multiSelections'] });
@@ -279,6 +293,24 @@ const HANDLERS: Record<string, Handler> = {
   webcamSystem: () => webcam.system(),
   webcamSetUp: async (_e, always: boolean) => { await webcam.setUp(always); broadcast('webcam'); },
   webcamMic: async (_e, on: boolean) => { await webcam.setMic(on); broadcast('webcam'); },
+  // Discovery Server
+  discoveryState: () => discovery.state(),
+  discoveryStart: (_e, port: number, bind: string) => discovery.start(port, bind),
+  discoveryStop: () => discovery.stop(),
+  /** Points this computer's NDI at the server (Access Manager's discovery setting). */
+  discoveryUseHere: (_e, port: number) => {
+    let config = {};
+    try { config = access.readConfig(); } catch { /* replaced by save */ }
+    const f = access.toForm(config);
+    const here = port === 5959 ? '127.0.0.1' : `127.0.0.1:${port}`;
+    if (!f.discovery.includes(here)) f.discovery = [here, ...f.discovery];
+    access.save(f);
+    log('info', `This computer's NDI now uses the discovery server at ${here}`, 'Discovery Server');
+    broadcast('access');
+    return f.discovery;
+  },
+  accessDiscovery: () => { try { return access.toForm(access.readConfig()).discovery; } catch { return []; } },
+  adapters: () => access.adapters(),
   // Screen Capture
   screens: () => screens(),
   chooseScreen: (_e, id: string) => { chosenScreen = screenList.find((s) => s.id === id) ?? null; return !!chosenScreen; },
@@ -323,6 +355,7 @@ function tidy(): void {
   cleaned = true;
   webcam.disposeNow();
   disposeSystemSound();
+  discovery.stopNow();
 }
 app.on('will-quit', () => {
   log('info', 'Quitting');

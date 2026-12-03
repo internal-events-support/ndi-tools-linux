@@ -14,6 +14,8 @@ body.app #app { height: 100%; display: grid; grid-template-rows: var(--topbar-h)
 .topbar-right { justify-content: flex-end; }
 .topbar-center { display: flex; align-items: center; justify-content: center; min-width: 0; }
 .app-title { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Where the desktop draws the title bar (Linux), it already says the window's name. */
+.native-frame .app-title { display: none; }
 .body { position: relative; min-height: 0; min-width: 0; overflow: hidden; }
 .statusbar { display: flex; align-items: center; gap: 14px; padding: 0 12px; background: var(--bar); border-top: 1px solid rgba(0,0,0,.4); font-size: var(--fs-xs); color: var(--text-2); min-width: 0; }
 .statusbar .sb-left, .statusbar .sb-right { display: flex; align-items: center; gap: 14px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -57,6 +59,7 @@ body.app #app { height: 100%; display: grid; grid-template-rows: var(--topbar-h)
 .tool-card[data-tool="webcam"] .tool-ico { background: linear-gradient(160deg, #a66bf0, #6c35c2); }
 .tool-card[data-tool="access"] .tool-ico { background: linear-gradient(160deg, #6f7d8c, #46505c); }
 .tool-card[data-tool="vlc"] .tool-ico { background: linear-gradient(160deg, #f08a2c, #c4570f); }
+.tool-card[data-tool="discovery"] .tool-ico { background: linear-gradient(160deg, #2bb3c0, #157a86); }
 .tool-name { font-size: 15px; font-weight: 600; }
 .tool-blurb { color: var(--text-2); font-size: var(--fs-sm); line-height: 1.35; flex: 1; }
 .tool-actions { display: flex; align-items: center; gap: 8px; }
@@ -166,6 +169,7 @@ body.fs.idle, body.fs.idle * { cursor: none !important; }
 .s-row.top .s-ctrl { max-width: 62%; }
 .found { display: flex; flex-direction: column; gap: 2px; width: 100%; }
 .found div { display: flex; justify-content: space-between; gap: 10px; font-size: var(--fs-sm); padding: 3px 0; }
+.ds-log { width: 100%; max-height: 260px; overflow-y: auto; user-select: text; }
 .found span:last-child { color: var(--text-3); font-variant-numeric: tabular-nums; }
 
 /* ---------- Settings: activity ---------- */
