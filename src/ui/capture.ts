@@ -206,11 +206,10 @@ async function render(): Promise<void> {
       field('Largest size', popup([{ value: '0', label: 'As it is' }, { value: '2160', label: '2160 high' }, { value: '1080', label: '1080 high' }, { value: '720', label: '720 high' }], String(s.maxHeight), (v) => { s.maxHeight = Number(v); save(); if (sender) void start(); }).el),
       field('Frames a second', popup(RATES.filter((r) => r.id !== '23.98').map((r) => ({ value: r.id, label: r.label })), s.rate, (v) => { s.rate = v; save(); if (sender) void start(); }).el)),
       s.kind === 'screen' ? h('label.line', h('span', 'Show the pointer'), toggle(s.cursor, (v) => { s.cursor = v; save(); if (sender) void start(); }, { cls: 'sm' }).el) : null,
-      h('p.note', s.kind === 'screen' ? 'Pictures are scaled down to the largest size, keeping their shape. When nothing moves the last picture is sent again, so receivers keep a steady source.' : 'The camera is asked for this size and rate; it sends the nearest it has.')),
+),
     h('div.side-group', h('h3', 'Sound'),
       field('Sound', popup([{ value: '', label: 'No sound' }, { value: 'system', label: 'This computer’s sound' }, ...(s.audio && s.audio !== 'system' && !mics.includes(s.audio) ? [{ value: s.audio, label: `${s.audio} (not connected)` }] : []), ...mics.map((m) => ({ value: m, label: m }))], s.audio, (v) => { s.audio = v; save(); if (sender) void start(); }).el),
-      h('div.meter-row', meter.el),
-      h('p.note', 'This computer’s sound is everything playing on its default output.')),
+      h('div.meter-row', meter.el)),
   );
   msg.textContent = sender ? '' : s.kind === 'screen' ? 'Press “Choose and start” to pick a screen or window to send.' : 'Press “Start sending” to send the camera.';
 }
@@ -226,7 +225,6 @@ setInterval(() => {
   );
   meter.set(level);
   level *= 0.5;
-  f.status.textContent = sender ? `Sending ${what} as “${s.name}” to ${st?.connections ?? 0} receiver${st?.connections === 1 ? '' : 's'}` : 'Not sending';
   setStatus(sender ? `Sending ${s.name}` : '');
 }, 1000);
 navigator.mediaDevices.addEventListener('devicechange', () => void render());

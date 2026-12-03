@@ -3,6 +3,9 @@
 
 /* ---------- shell: top bar · body · status bar ---------- */
 body.app #app { height: 100%; display: grid; grid-template-rows: var(--topbar-h) minmax(0, 1fr) 28px; }
+body.app #app.no-top { grid-template-rows: minmax(0, 1fr) 28px; }
+body.app #app.no-bar { grid-template-rows: var(--topbar-h) minmax(0, 1fr); }
+body.app #app.no-top.no-bar { grid-template-rows: minmax(0, 1fr); }
 .topbar {
   display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 0 12px;
   /* On Windows-style frames the system's buttons sit over the right end. */
@@ -47,7 +50,7 @@ body.app #app { height: 100%; display: grid; grid-template-rows: var(--topbar-h)
 .pop-note { margin: 4px 0 0; color: var(--text-2); font-size: var(--fs-xs); line-height: 1.35; }
 
 /* ---------- launcher ---------- */
-.launcher .body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
+.launcher .body { display: grid; grid-template-columns: minmax(0, 1fr); }
 .tools { overflow-y: auto; padding: 22px 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; align-content: start; }
 .tool-card { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 12px; background: var(--panel); border: 1px solid var(--border); min-height: 158px; }
 .tool-card:hover { border-color: var(--border-strong); }
@@ -63,22 +66,6 @@ body.app #app { height: 100%; display: grid; grid-template-rows: var(--topbar-h)
 .tool-name { font-size: 15px; font-weight: 600; }
 .tool-blurb { color: var(--text-2); font-size: var(--fs-sm); line-height: 1.35; flex: 1; }
 .tool-actions { display: flex; align-items: center; gap: 8px; }
-.net { border-left: 1px solid rgba(0,0,0,.4); display: flex; flex-direction: column; min-height: 0; background: #1f1f1f; }
-.net-head { padding: 16px 16px 8px; display: flex; align-items: baseline; gap: 8px; }
-.net-head h2 { margin: 0; font-size: var(--fs); }
-.net-head .caption { font-size: var(--fs-xs); }
-.net-list { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
-.net-machine { padding: 10px 8px 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); }
-.net-src { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; min-width: 0; }
-.net-src:hover { background: rgba(255,255,255,.05); }
-.net-src .ico { width: 13px; height: 13px; color: var(--text-2); flex: none; }
-.net-src .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
-.net-src .a { color: var(--text-3); font-size: var(--fs-xxs); font-variant-numeric: tabular-nums; }
-.net-src button { opacity: 0; }
-.net-src:hover button { opacity: 1; }
-.net-empty { padding: 20px 16px; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.4; }
-@media (max-width: 900px) { .launcher .body { grid-template-columns: minmax(0, 1fr); } .net { display: none; } }
-
 /* ---------- Studio Monitor ---------- */
 .mon { background: #000; }
 .mon canvas.video { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -86,6 +73,10 @@ body.app #app { height: 100%; display: grid; grid-template-rows: var(--topbar-h)
 .mon-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-2); font-size: var(--fs-sm); pointer-events: none; }
 .center-ctl { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .src-popup { min-width: 220px; max-width: 420px; }
+.src-menu { max-height: calc(100vh - 16px); overflow-y: auto; }
+.src-menu button.menu-head { padding-top: 7px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); }
+.src-menu button.menu-src { padding-left: 20px; }
+.src-menu .menu-key { margin-left: auto; padding-left: 16px; }
 .tile { position: absolute; box-sizing: border-box; pointer-events: none; }
 .tile.multi { pointer-events: auto; border: 1px solid #000; outline: 1px solid rgba(255,255,255,.08); outline-offset: -1px; }
 .tile.multi:hover { outline-color: rgba(255,255,255,.3); }
@@ -104,6 +95,14 @@ body.app #app { height: 100%; display: grid; grid-template-rows: var(--topbar-h)
 .mtr i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--green); transition: height .05s linear; }
 .mtr i.hot { background: linear-gradient(to top, var(--green) 0 85%, var(--yellow) 85%); }
 .mtr i.over { background: linear-gradient(to top, var(--green) 0 85%, var(--yellow) 85% 98%, var(--red) 98%); }
+/* Connection reliability, as NDI Studio Monitor draws it: an A and a V bar at the bottom centre, red to green, filled
+   from the left (the <i> dims what isn't). */
+.tile-rel { position: absolute; left: 50%; bottom: 12%; transform: translateX(-50%); width: 22%; min-width: 80px; max-width: 260px; display: flex; flex-direction: column; gap: 1px; pointer-events: none; }
+.rel-bar { position: relative; height: 10px; background: linear-gradient(to right, #f47e7a, #7c2420 calc(50% - .5px), #000 calc(50% - .5px) calc(50% + .5px), #2a8a32 calc(50% + .5px), #84fc88); outline: 1px solid #000; }
+.tile.multi .rel-bar { height: 7px; }
+.rel-bar i { position: absolute; top: 0; right: 0; bottom: 0; background: rgba(0,0,0,.6); }
+.rel-bar b { position: absolute; left: 2px; top: 50%; transform: translateY(-50%); font-size: 9px; line-height: 1; font-weight: 700; color: #d8d8d8; text-shadow: 0 0 1px #000, 0 0 1px #000, 0 0 2px #000; }
+.tile.multi .rel-bar b { font-size: 7px; }
 .safe { position: absolute; border: 1px dashed rgba(255,255,255,.55); pointer-events: none; }
 .safe.action { inset: 3.5%; }
 .safe.title { inset: 5%; border-color: rgba(255,214,10,.6); }
@@ -161,12 +160,8 @@ body.fs.idle, body.fs.idle * { cursor: none !important; }
 .page-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid rgba(0,0,0,.45); background: #262626; }
 .page-foot .msg { flex: 1; font-size: var(--fs-xs); color: var(--text-2); }
 .page-foot .msg.bad { color: #FF6B60; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 4px 0 9px; border-radius: 11px; background: #3a3a3a; font-size: var(--fs-sm); }
-.chip button { width: 16px; height: 16px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); display: grid; place-items: center; padding: 0; }
-.chip button:hover { background: rgba(255,255,255,.12); color: var(--text); }
-.chip button .ico { width: 10px; height: 10px; }
-.chips .s-field { width: 140px; }
+.list-add-row .list-add { flex: 1; min-width: 0; }
+.statusbar .btn.sm { height: 20px; padding: 0 8px; font-size: var(--fs-xs); }
 .s-row.top { align-items: flex-start; }
 .s-row.top .s-ctrl { max-width: 62%; }
 .found { display: flex; flex-direction: column; gap: 2px; width: 100%; }

@@ -17,6 +17,8 @@ module.exports = builderConfig({
     asarUnpack: ['build/Release/*.node'],
     linux: {
       target: [{ target: 'AppImage', arch: ['x64'] }, { target: 'deb', arch: ['x64'] }],
+      // X11 windows on Wayland too, so Studio Monitor can stay on top (see main.ts).
+      executableArgs: ['--ozone-platform=x11'],
       extraResources: [
         { from: 'ndi-runtime', to: 'ndi', filter: ['libndi.so*', 'ndi-discovery-server'] },
         { from: 'vlc/out', to: 'vlc', filter: ['*.so'] },

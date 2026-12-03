@@ -18,6 +18,27 @@ export interface Feed {
   meters: number[];
   /** The source's own settings page, once known. */
   web: string | null;
+  /** Frames that came, and that NDI dropped, in the last second; and the counts before it. */
+  got: number;
+  drops: number;
+  framesBefore: number;
+  droppedBefore: number;
+}
+
+/**
+ * How reliably the source's video and audio are coming in, 0–1 each, like NDI Studio Monitor's Connection Reliability
+ * bars. Video: the share of the last second's frames that arrived rather than being dropped by NDI, falling away once
+ * none have come for two seconds (a still picture may come only once a second). Audio: full while it keeps arriving,
+ * falling away after half a second without.
+ */
+export function reliability(f: Feed | null): { video: number; audio: number } {
+  const st = f?.stats;
+  if (!st?.connected) return { video: 0, audio: 0 };
+  const fade = (ageMs: number | undefined, from: number, to: number) => (ageMs === undefined || ageMs < 0 ? 0 : Math.max(0, Math.min(1, 1 - (ageMs - from) / (to - from))));
+  const arrived = f!.got + f!.drops ? f!.got / (f!.got + f!.drops) : 1;
+  const video = arrived * fade(st.videoAgeMs, 2000, 4000);
+  const audio = st.channels ? fade(st.audioAgeMs, 500, 1500) : 0;
+  return { video, audio };
 }
 
 let lib: Ndi | null | undefined;
@@ -42,7 +63,7 @@ export class Feeds {
       const n = ndi().ndi;
       if (!n) return null;
       const rx = new n.Receiver(source, { format: 'UYVY', audio: true, lowBandwidth: low, name: this.name });
-      f = { key, source, low, rx, buf: new ArrayBuffer(low ? 640 * 360 * 4 : 1920 * 1080 * 2), refs: 0, last: 0, stats: null, meters: [], web: null };
+      f = { key, source, low, rx, buf: new ArrayBuffer(low ? 640 * 360 * 4 : 1920 * 1080 * 2), refs: 0, last: 0, stats: null, meters: [], web: null, got: 0, drops: 0, framesBefore: 0, droppedBefore: 0 };
       this.feeds.set(key, f);
     }
     f.refs++;
@@ -86,6 +107,11 @@ export class Feeds {
   refreshStats(): void {
     for (const f of this.feeds.values()) {
       f.stats = f.rx.stats();
+      const dropped = f.stats.dropped ?? 0;
+      f.drops = Math.max(0, dropped - f.droppedBefore);
+      f.droppedBefore = dropped;
+      f.got = Math.max(0, f.stats.frames - f.framesBefore);
+      f.framesBefore = f.stats.frames;
       if (f.web === null && f.stats.connected) f.web = f.rx.webControl?.() ?? '';
     }
   }

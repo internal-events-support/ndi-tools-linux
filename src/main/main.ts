@@ -2,6 +2,7 @@
 // the network, settings, the activity log and updates. Each tool runs in its own window, with NDI loaded there, so a
 // busy monitor never slows a capture down.
 import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, nativeTheme, screen, session, shell } from 'electron';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { appIcon, ownTitleBar, setAppId, useBundledNdi } from '@neriftafu/app-core/main/platform';
@@ -34,7 +35,23 @@ app.commandLine.appendSwitch('enable-features', 'WebRTCPipeWireCapturer');
 // Without a usable graphics card (a virtual machine, say) pictures are still drawn, in software.
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 
-if (!app.requestSingleInstanceLock()) app.exit(0);
+// The windows are X11 ones (XWayland) on Wayland too: Wayland doesn't let an app keep its window on top (Studio
+// Monitor's "Always on top"), X11 does. Screen capture still goes through the portal, as the session is Wayland.
+// Electron chooses before this code runs, so the menu entry passes --ozone-platform=x11; started any other way (a
+// terminal, the AppImage itself) the app starts itself again with it, once.
+const x11Restart = process.platform === 'linux' && process.env.XDG_SESSION_TYPE === 'wayland' && !process.argv.some((a) => a.startsWith('--ozone-platform'));
+if (x11Restart) {
+  const args = [...process.argv.slice(1), '--ozone-platform=x11'];
+  // An AppImage is started again as itself: Electron's own relaunch runs from the AppImage's mount, which goes as this
+  // copy exits. Through a shell that first closes the files this copy has open, or the new one would hold them, and
+  // with them this copy's mount, for as long as it runs.
+  if (process.env.APPIMAGE) {
+    const closeAndRun = 'for f in /proc/$$/fd/*; do n=${f##*/}; [ "$n" -gt 2 ] 2>/dev/null && eval "exec $n>&-"; done; exec "$0" "$@"';
+    spawn('/bin/bash', ['-c', closeAndRun, process.env.APPIMAGE, ...args], { detached: true, stdio: 'ignore' }).unref();
+  }
+  else app.relaunch({ args });
+  app.exit(0);
+} else if (!app.requestSingleInstanceLock()) app.exit(0);
 
 // ---- activity log ---------------------------------------------------------------------------------------------
 const logs: LogLine[] = [];
@@ -269,7 +286,6 @@ const HANDLERS: Record<string, Handler> = {
   },
   accessSave: (_e, f: access.AccessForm) => { access.save(f); log('info', `NDI settings saved to ${access.configFile()}`, 'Access Manager'); broadcast('access'); return true; },
   accessCheck: (_e, f: access.AccessForm) => access.check(f),
-  revealConfig: () => { const f = access.configFile(); if (fs.existsSync(f)) shell.showItemInFolder(f); else void shell.openPath(path.dirname(f)); },
   // NDI for VLC
   vlcState: () => vlc.state(),
   vlcInstall: async () => { await vlc.install(ndiLib); broadcast('vlc'); },

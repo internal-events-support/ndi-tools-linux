@@ -1,11 +1,11 @@
-// Settings (same layout as the other neriftafu apps): NDI, Activity and Updates. Every control saves straight away.
+// Settings (same layout as the other neriftafu apps): Activity and Updates. Every control saves straight away.
 import { button, h, icon, toggle, type Child } from '@neriftafu/app-core/ui/kit';
-import type { LogLine, NdiInfo, Settings, UpdateState } from '../shared/types';
+import type { LogLine, Settings, UpdateState } from '../shared/types';
 import { call, params } from './common';
 import { nt } from './env';
 
 let s = (await call<Settings>('getSettings'))!;
-let pane = params.get('pane') || 'ndi';
+let pane = params.get('pane') || 'activity';
 
 const row = (label: Child, ctrl: Child | Child[], note: Child = '') => h('div.s-row', h('div.s-label', h('div', label, note ? h('div.s-cap', note) : null)), h('div.s-ctrl', ...(Array.isArray(ctrl) ? ctrl : [ctrl])));
 const section = (t: string, rows: Child[], sub = '') => h('section.s-section', h('div.s-head', h('h2', t), sub ? h('p', sub) : null), h('div.s-group', ...rows));
@@ -33,16 +33,6 @@ async function activity(): Promise<HTMLElement[]> {
 }
 
 const PANES: Record<string, { label: string; icon: string; build: () => Promise<HTMLElement[]> | HTMLElement[] }> = {
-  ndi: { label: 'NDI', icon: 'ndiSource', build: async () => {
-    const i = (await call<NdiInfo>('ndi'))!;
-    return [
-      section('NDI', [
-        row('NDI library', h('span.s-dim', i.ok ? i.version : 'Not loaded'), i.ok ? 'Carried by the app. Linux has no NDI runtime to install.' : i.error),
-        row('Groups, discovery servers and networks', sbtn('Open Access Manager', () => void call('openTool', 'access')), 'For every NDI app on this computer'),
-        row('Apply changed NDI settings here', sbtn('Restart NDI Tools', () => void call('restart')), 'NDI reads its settings when an app starts. Tools that are open are opened again.'),
-      ]),
-    ];
-  } },
   activity: { label: 'Activity', icon: 'list', build: activity },
   updates: { label: 'Updates', icon: 'download', build: async () => {
     const u = (await call<UpdateState>('update'))!;
@@ -55,8 +45,8 @@ const PANES: Record<string, { label: string; icon: string; build: () => Promise<
     const page = sbtn(u.installed ? 'What’s new' : 'Get the installer', () => void call('updatePage'));
     return [section('Updates', [
       row(`NDI Tools for Linux ${u.version}`, u.installed ? [page, check, u.ready && !u.activity ? sbtn('Update now', () => void call('updateInstall')) : null] : page, state),
-      u.installed ? row('Update automatically', toggle(s.autoUpdate, (v) => void set({ autoUpdate: v }).then(render), { cls: 's-switch' }).el, 'Downloads new versions in the background and installs them when you quit') : null,
-    ], 'The app never updates while it is running or as it starts, only when you quit or press Update now. It doesn’t look for updates while a tool is sending or showing something.')];
+      u.installed ? row('Update automatically', toggle(s.autoUpdate, (v) => void set({ autoUpdate: v }).then(render), { cls: 's-switch' }).el, 'Installed when you quit') : null,
+    ])];
   } },
 };
 
@@ -73,7 +63,7 @@ async function render(): Promise<void> {
     side.append(b);
   }
   if (pane !== 'activity') addLog = null;
-  const els = await (PANES[pane] ?? PANES.ndi).build();
+  const els = await (PANES[pane] ?? PANES.activity).build();
   scroll.classList.toggle('fill', pane === 'activity');
   scroll.replaceChildren(h('div.s-pane', ...els));
 }

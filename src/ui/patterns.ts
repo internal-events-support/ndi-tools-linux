@@ -134,8 +134,7 @@ function render(): void {
     h('div.side-group', h('h3', 'Picture'), h('div.row2',
       field('Size', popup(SIZES.map((x) => ({ value: x.id, label: x.label })), s.size, (v) => { s.size = v; save(); redrawBase(); }).el),
       field('Frames a second', popup(RATES.map((x) => ({ value: x.id, label: x.label })), s.rate, (v) => { s.rate = v; save(); sender?.setCadence(rate().n, rate().d); dirty = true; }).el))),
-    h('div.side-group', h('h3', 'Over the pattern'), tog('Source name', 'showName'), tog('Timecode', 'clock'), tog('Frame counter', 'counter'), tog('Moving box', 'motion'), tog('Flash once a second', 'flash'),
-      h('p.note', 'The moving box steps once a frame, so dropped or repeated frames show. The flash comes with the sync beep, to check sound and picture line up.')),
+    h('div.side-group', h('h3', 'Over the pattern'), tog('Source name', 'showName'), tog('Timecode', 'clock'), tog('Frame counter', 'counter'), tog('Moving box', 'motion'), tog('Flash once a second', 'flash')),
     h('div.side-group', h('h3', 'Sound'),
       field('Sound', popup(TONES.map((x) => ({ value: x.id, label: x.label })), s.sound, (v) => { s.sound = v as ToneId; save(); if (v === 'sync') { s.flash = true; dirty = true; render(); } }).el),
       field('Level', popup([-12, -18, -20].map((v) => ({ value: String(v), label: `${v} dBFS` })), String(s.level), (v) => { s.level = Number(v); save(); }).el)),
@@ -150,7 +149,6 @@ function showStats(): void {
     h('span.sending', h(`span.dot.${sender ? 'ok' : ''}`), sender ? `Sending “${s.name}”` : 'Not sending'),
     sender ? h('span', `${w}×${hh} at ${rate().label} fps  ·  ${st?.connections ?? 0} receiver${st?.connections === 1 ? '' : 's'}${tally ? `  ·  ${tally}` : ''}`) : '',
   );
-  f.status.textContent = sender ? `Sending “${s.name}” to ${st?.connections ?? 0} receiver${st?.connections === 1 ? '' : 's'}` : 'Not sending';
   msg.textContent = '';
   setStatus(sender ? `Sending ${s.name}` : '');
 }

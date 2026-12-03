@@ -4,13 +4,16 @@
 // Single: the source fills the window. Double-click or F11 for full screen; Esc leaves it.
 // Multiviewer: tiles in a layout. Click a tile to hear it, double-click to see it alone (full quality), right-click
 // to choose its source. The tiles use NDI's small proxy pictures unless "Full quality tiles" is on.
-import { everyFrame, h, icon, iconButton, menu, popover, popup, segmented, toggle, slider, type MenuItem } from '@neriftafu/app-core/ui/kit';
+import { ICONS, everyFrame, h, icon, iconButton, menu, popover, popup, segmented, toggle, slider, type MenuItem } from '@neriftafu/app-core/ui/kit';
 import { call, frame, onSources, setStatus, sourcePopup, sources, splitName, toast, toolState, windowTitle } from './common';
 import { AudioPlayer, outputs } from './audio';
 import { nt } from './env';
 import { cells, LAYOUTS, stage } from './layouts';
-import { ndi, Feeds, type Feed } from './receivers';
+import { ndi, Feeds, reliability, type Feed } from './receivers';
 import { VideoGL } from './video';
+
+// Full screen: four corners pointing out.
+ICONS.fullScreen = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg>';
 
 interface State {
   mode: 'single' | 'multi';
@@ -27,6 +30,7 @@ interface State {
   showInfo: boolean;
   safeAreas: boolean;
   centreCross: boolean;
+  showReliability: boolean;
   onTop: boolean;
   fullTiles: boolean;
   tally: boolean;
@@ -34,7 +38,7 @@ interface State {
 
 const { state: s, save } = await toolState<State>({
   mode: 'single', source: '', layout: '2x2', tiles: [], audioTile: 0, output: '', volume: 1, muted: false,
-  showName: true, showMeters: true, showInfo: false, safeAreas: false, centreCross: false, onTop: false, fullTiles: false, tally: false,
+  showName: true, showMeters: true, showInfo: false, safeAreas: false, centreCross: false, showReliability: false, onTop: false, fullTiles: false, tally: false,
 });
 
 document.title = windowTitle;
@@ -49,10 +53,11 @@ const layoutPopup = popup(LAYOUTS.map((l) => ({ value: l.id, label: l.label })),
 const mode = segmented([{ value: 'single', label: 'Single', icon: 'monitor' }, { value: 'multi', label: 'Multiviewer', icon: 'grid' }], s.mode, (v) => { s.mode = v as State['mode']; solo = ''; mode.set(v); save(); rebuild(); }, 'sm');
 const soundBtn = iconButton(s.muted ? 'mute' : 'speaker', () => soundPop(), 'Sound');
 const viewBtn = iconButton('eye', () => viewPop(), 'What to show');
-const moreBtn = iconButton('ellipsis', () => moreMenu(), 'More');
+const settingsBtn = iconButton('sliders', () => openSourceSettings(), 'Source settings');
+settingsBtn.disabled = true;
 const f = frame('Studio Monitor', {
   center: h('div.center-ctl', srcPopup.el, layoutPopup.el),
-  right: [mode.el, soundBtn, viewBtn, iconButton('popOut', () => void nt.call('setFullScreen', true), 'Full screen (F11)'), moreBtn],
+  right: [mode.el, soundBtn, viewBtn, settingsBtn, iconButton('fullScreen', () => setFs(true), 'Full screen (F11)')],
 });
 const canvas = h('canvas.video');
 const overlay = h('div.mon-overlay');
@@ -103,7 +108,7 @@ function rebuild(): void {
 }
 
 // ---- overlays: names, meters, safe areas -----------------------------------------------------------------------------
-interface Box { el: HTMLElement; name: HTMLElement; info: HTMLElement; meters: HTMLElement; msg: HTMLElement; feed: () => Feed | null; index: number }
+interface Box { el: HTMLElement; name: HTMLElement; info: HTMLElement; meters: HTMLElement; msg: HTMLElement; rel: { el: HTMLElement; a: HTMLElement; v: HTMLElement; shown: [number, number] }; feed: () => Feed | null; index: number }
 let boxes: Box[] = [];
 
 function meterEls(el: HTMLElement, levels: number[]): void {
@@ -129,20 +134,26 @@ function buildOverlay(): void {
     const info = h('div.tile-info');
     const meters = h('div.meters');
     const msg = h('div.tile-msg');
-    const el = h('div.tile' + (multi ? '.multi' : ''), msg, h('div.tile-bottom', name, info), meters);
+    // Connection reliability: an audio and a video bar, as in NDI Studio Monitor.
+    const relA = h('i');
+    const relV = h('i');
+    const relEl = h('div.tile-rel', h('div.rel-bar', h('b', 'A'), relA), h('div.rel-bar', h('b', 'V'), relV));
+    const el = h('div.tile' + (multi ? '.multi' : ''), msg, h('div.tile-bottom', name, info), meters, relEl);
     if (multi) {
       el.addEventListener('click', () => { if (s.audioTile !== index) { s.audioTile = index; save(); rebuild(); } });
-      el.addEventListener('dblclick', (e) => { e.stopPropagation(); const src = s.tiles[index]; if (src) { solo = src; rebuild(); } });
+      el.addEventListener('dblclick', (e) => { e.stopPropagation(); const src = s.tiles[index]; if (src) seeAlone(src); });
       el.addEventListener('contextmenu', (e) => { e.preventDefault(); tileMenu(index, { x: e.clientX, y: e.clientY }); });
       name.addEventListener('click', (e) => { e.stopPropagation(); tileMenu(index, name); });
     }
     overlay.append(el);
-    boxes.push({ el, name, info, meters, msg, feed, index });
+    boxes.push({ el, name, info, meters, msg, rel: { el: relEl, a: relA, v: relV, shown: [0, 0] }, feed, index });
+    return el;
   };
   if (s.mode === 'single' || solo) {
-    make(0, () => single, false);
-    if (s.safeAreas) overlay.append(h('div.safe.action'), h('div.safe.title'));
-    if (s.centreCross) overlay.append(h('div.cross'));
+    // Inside the picture's box, so they're placed against the picture and not the window.
+    const el = make(0, () => single, false);
+    if (s.safeAreas) el.append(h('div.safe.action'), h('div.safe.title'));
+    if (s.centreCross) el.append(h('div.cross'));
   } else {
     tileFeeds.forEach((_, i) => make(i, () => tileFeeds[i], true));
   }
@@ -169,13 +180,28 @@ function layout(): void {
 new ResizeObserver(layout).observe(f.body);
 
 function tileMenu(i: number, at: HTMLElement | { x: number; y: number }): void {
+  // The sources under the computer each comes from, by their own names; the tile's own one is ticked.
   const items: (MenuItem | null)[] = [];
-  const list = sources();
-  for (const src of list) items.push({ label: src.name, icon: s.tiles[i] === src.name ? 'check' : 'ndiSource', onClick: () => setTile(i, src.name) });
-  if (!list.length) items.push({ label: 'No NDI sources found', disabled: true });
+  const byMachine = new Map<string, string[]>();
+  for (const src of sources()) {
+    const m = splitName(src.name).machine || 'Other';
+    byMachine.set(m, [...(byMachine.get(m) ?? []), src.name]);
+  }
+  for (const [m, names] of [...byMachine].sort(([a], [b]) => a.localeCompare(b))) {
+    items.push({ label: m, disabled: true });
+    for (const n of names.sort((a, b) => splitName(a).name.localeCompare(splitName(b).name, undefined, { numeric: true }))) items.push({ label: splitName(n).name, onClick: () => setTile(i, n), shortcut: s.tiles[i] === n ? '✓' : undefined });
+  }
+  if (!byMachine.size) items.push({ label: 'No NDI sources found', disabled: true });
   items.push(null, { label: 'Hear this tile', onClick: () => { s.audioTile = i; save(); rebuild(); } });
-  if (s.tiles[i]) items.push({ label: 'See it alone', onClick: () => { solo = s.tiles[i]; rebuild(); } }, { label: 'Empty this tile', onClick: () => setTile(i, '') });
+  if (s.tiles[i]) items.push({ label: 'See it alone', onClick: () => seeAlone(s.tiles[i]) }, { label: 'Empty this tile', onClick: () => setTile(i, '') });
   menu(at, items);
+  // Computers as headings, their sources set in under them.
+  const m = document.body.lastElementChild as HTMLElement;
+  m.classList.add('src-menu');
+  for (const b of m.querySelectorAll<HTMLButtonElement>('button')) {
+    if (b.disabled && byMachine.has(b.textContent ?? '')) b.classList.add('menu-head');
+    else if (!b.disabled && [...byMachine.values()].flat().some((n) => splitName(n).name === b.firstChild?.textContent)) b.classList.add('menu-src');
+  }
 }
 function setTile(i: number, src: string): void {
   while (s.tiles.length <= i) s.tiles.push('');
@@ -191,27 +217,29 @@ async function soundPop(): Promise<void> {
   const vol = slider(s.volume, 0, 1, 0.01, (v) => { s.volume = v; save(); player.setVolume(s.volume, s.muted); });
   const mute = toggle(s.muted, (v) => { s.muted = v; save(); player.setVolume(s.volume, s.muted); soundBtn.replaceChildren(icon(v ? 'mute' : 'speaker')); }, { cls: 'sm' });
   popover(soundBtn, h('div.pop-form', h('div.pop-title', 'Sound'), h('label.pop-row', h('span', 'Output'), out.el), h('label.pop-row', h('span', 'Volume'), vol.el), h('label.pop-row', h('span', 'Mute'), mute.el),
-    h('p.pop-note', s.mode === 'multi' ? 'The multiviewer plays the tile with the speaker on it. Click a tile to hear it.' : 'Plays the source’s sound.')), { width: 300, align: 'end' });
+    s.mode === 'multi' ? h('p.pop-note', 'Click a tile to hear it.') : null), { width: 300, align: 'end' });
 }
 
 function viewPop(): void {
   const t = (label: string, k: keyof State, note = '') => h('label.pop-row', h('span', label, note ? h('small', note) : null), toggle(s[k] as boolean, (v) => { (s[k] as boolean) = v; save(); rebuild(); }, { cls: 'sm' }).el);
   popover(viewBtn, h('div.pop-form', h('div.pop-title', 'Show'),
     t('Source names', 'showName'), t('Sound meters', 'showMeters'), t('Picture size and rate', 'showInfo'),
-    t('Safe areas', 'safeAreas', 'Single only: 93% action, 90% graphics'), t('Centre cross', 'centreCross', 'Single only'),
+    t('Connection reliability', 'showReliability'), t('Safe areas', 'safeAreas', 'Single only: 93% action, 90% graphics'), t('Centre cross', 'centreCross', 'Single only'),
     h('div.pop-title', 'Window'), t('Always on top', 'onTop'),
     h('div.pop-title', 'Sources'), t('Full quality tiles', 'fullTiles', 'Multiviewer: uses more network and CPU'), t('Light their tally', 'tally', 'Tells the sources they’re on program')), { width: 320, align: 'end' });
 }
 
-function moreMenu(): void {
-  const fd = solo || s.mode === 'single' ? single : tileFeeds[s.audioTile] ?? null;
-  menu(moreBtn, [
-    { label: 'New monitor window', onClick: () => void call('openTool', 'monitor') },
-    { label: 'Open NDI Tools', onClick: () => void call('openLauncher') },
-    null,
-    { label: fd?.web ? `Source settings: ${splitName(fd.source).name}` : 'Source settings (none)', disabled: !fd?.web, onClick: () => fd?.web && void call('openExternal', fd.web) },
-  ]);
+// Source settings are the heard source's: the one in Single, the chosen tile in Multiviewer.
+function openSourceSettings(): void {
+  const fd = heard;
+  if (fd?.web) void call('openExternal', fd.web);
 }
+// A source's settings page is learnt after it connects, so the button follows it.
+setInterval(() => {
+  const fd = heard;
+  settingsBtn.disabled = !fd?.web;
+  settingsBtn.title = fd?.web ? `Source settings: ${splitName(fd.source).name}` : fd ? 'This source has no settings page' : 'Source settings';
+}, 1000);
 
 // ---- full screen, keys, cursor ---------------------------------------------------------------------------------------
 let fs = false;
@@ -260,6 +288,14 @@ everyFrame(() => {
     const st = fd?.stats;
     b.info.textContent = s.showInfo && st?.width ? `${st.width}×${st.height}  ${st.fps ? st.fps.toFixed(2) : '–'} fps${st.channels ? `  ${st.channels} ch` : ''}` : '';
     b.el.classList.toggle('heard', multi && b.index === s.audioTile);
+    b.rel.el.hidden = !s.showReliability || !src;
+    if (s.showReliability && src) {
+      const q = reliability(fd);
+      // Eased, so the bars move rather than jump.
+      b.rel.shown = [b.rel.shown[0] + (q.audio - b.rel.shown[0]) * 0.2, b.rel.shown[1] + (q.video - b.rel.shown[1]) * 0.2];
+      b.rel.a.style.width = `${(1 - b.rel.shown[0]) * 100}%`;
+      b.rel.v.style.width = `${(1 - b.rel.shown[1]) * 100}%`;
+    }
   }
   if (s.mode === 'single' || solo) layoutSingleOnce();
 });
@@ -272,21 +308,19 @@ function layoutSingleOnce(): void {
   if (k !== singleSize) { singleSize = k; layout(); }
 }
 
+/** One tile filling the window, until Esc or a double-click. */
+function seeAlone(src: string): void {
+  solo = src;
+  rebuild();
+  toast('Esc or double-click to go back to the multiviewer');
+}
+
 function status(): void {
   const multi = s.mode === 'multi' && !solo;
   const fd = multi ? null : single;
-  const st = fd?.stats;
-  let text: string;
-  if (multi) {
-    const used = tileFeeds.filter(Boolean).length;
-    text = `${used} of ${tileFeeds.length} tiles in use${heard ? `  ·  hearing ${splitName(heard.source).name}` : ''}`;
-  } else if (!fd) text = sources().length ? 'Choose a source' : 'Looking for NDI sources…';
-  else if (!st?.connected) text = `Connecting to ${fd.source}…`;
-  else text = `${fd.source}  ·  ${st.width}×${st.height}  ${st.frameRate ? st.frameRate.toFixed(2) : ''} fps${st.channels ? `  ·  ${st.channels} ch ${(st.sampleRate ?? 0) / 1000} kHz` : '  ·  no sound'}${st.dropped ? `  ·  ${st.dropped} dropped` : ''}`;
-  f.status.textContent = text;
-  if (solo) f.status.textContent = `Seeing ${splitName(solo).name} alone. Esc or double-click to go back.  ·  ${text}`;
-  empty.hidden = !!(multi || fd);
-  empty.textContent = multi || fd ? '' : sources().length ? 'Choose a source at the top.' : 'Looking for NDI sources on the network…';
+  const connecting = fd && !fd.stats?.connected;
+  empty.hidden = !!(multi || (fd && !connecting));
+  empty.textContent = multi ? '' : fd ? (connecting ? `Connecting to ${splitName(fd.source).name}…` : '') : sources().length ? 'Choose a source at the top.' : 'Looking for NDI sources on the network…';
   const showing = multi ? tileFeeds.filter(Boolean).length : fd ? 1 : 0;
   setStatus(showing ? (multi ? `Multiviewer, ${showing} sources` : `Showing ${splitName(fd!.source).name}`) : '');
 }

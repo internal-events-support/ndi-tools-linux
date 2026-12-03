@@ -1,6 +1,6 @@
 // The parts every window is built from: the top bar (the title bar on Windows-style frames, under the desktop's own on
 // Linux), the status bar with the version, the NDI source list, toasts and each tool window's saved settings.
-import { esc, h, icon, type Child, type OptList } from '@neriftafu/app-core/ui/kit';
+import { esc, h, icon, nativeFrame, type Child, type OptList } from '@neriftafu/app-core/ui/kit';
 import type { Source } from '../shared/types';
 import { nt } from './env';
 
@@ -9,7 +9,8 @@ export const windowKey = params.get('key') ?? '';
 export const windowTitle = params.get('title') ?? document.title;
 
 /** The window's frame: top bar, body and status bar. Returns the parts to fill. */
-export function frame(title: string, opts: { center?: Child; right?: Child[]; left?: Child[] } = {}) {
+/** The page's bars: a top bar (left out where the desktop draws the title and there's nothing to put in it), and a status bar along the bottom only where `statusBar` is set. */
+export function frame(title: string, opts: { center?: Child; right?: Child[]; left?: Child[]; statusBar?: boolean } = {}) {
   const left = h('div.topbar-left', h('span.app-title', title), ...(opts.left ?? []));
   const center = h('div.topbar-center', opts.center ?? null);
   const right = h('div.topbar-right', ...(opts.right ?? []));
@@ -18,7 +19,12 @@ export function frame(title: string, opts: { center?: Child; right?: Child[]; le
   const status = h('div.sb-left');
   const statusRight = h('div.sb-right');
   const bar = h('footer.statusbar', status, h('span.spacer'), statusRight, h('span.sb-version', nt.version));
-  document.getElementById('app')!.append(top, body, bar);
+  // Where the desktop draws the title bar and the page has nothing to put in its own, the page has none.
+  const app = document.getElementById('app')!;
+  const noTop = nativeFrame && !opts.center && !opts.right?.length && !opts.left?.length;
+  app.classList.toggle('no-top', noTop);
+  app.classList.toggle('no-bar', !opts.statusBar);
+  app.append(...(noTop ? [] : [top]), body, ...(opts.statusBar ? [bar] : []));
   return { top, left, center, right, body, status, statusRight, bar };
 }
 
@@ -48,6 +54,17 @@ nt.on('sources', ((s: Source[]) => { current = s; for (const fn of listeners) fn
 void nt.call<Source[]>('sources').then((s) => { current = s; for (const fn of listeners) fn(s); });
 export function onSources(fn: (s: Source[]) => void): void { listeners.add(fn); fn(current); }
 export const sources = (): Source[] => current;
+
+/** A network adapter's everyday name from its Linux one: wlp11s0 → Wi-Fi, enp3s0 → Ethernet. */
+export function adapterKind(name: string): string {
+  if (/^(wl|wlan|ath|ra)/.test(name)) return 'Wi-Fi';
+  if (/^(en|eth|em)/.test(name)) return 'Ethernet';
+  if (/^(ww|wwan|usb|rmnet)/.test(name)) return 'Mobile broadband';
+  if (/^(docker|br-|veth|virbr|vnet|lxc|lxd|podman|cni)/.test(name)) return 'Virtual (containers or VMs)';
+  if (/^(tun|tap|wg|tailscale|zt|ppp|ipsec|nordlynx|proton)/.test(name)) return 'VPN';
+  if (/^(br|bond|team)/.test(name)) return 'Bridge';
+  return name;
+}
 
 /** "COMPUTER (name)" as its two parts. */
 export function splitName(full: string): { machine: string; name: string } {

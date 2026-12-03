@@ -113,10 +113,10 @@ async function render(): Promise<void> {
     const setUp = button('Set up the virtual camera', () => void call('webcamSetUp', s.always).then(() => render()), 'primary');
     groups.push(h('div.side-group', h('h3', 'Virtual camera'),
       sys?.moduleInstalled
-        ? h('p.note', 'The virtual camera isn’t there yet. Setting it up asks for your password.')
-        : h('p.note', 'The virtual camera needs v4l2loopback, which Linux doesn’t have by default. Install it in a terminal:'),
+        ? h('p.note', 'Setting it up asks for your password.')
+        : h('p.note', 'Needs v4l2loopback. Install it in a terminal:'),
       sys?.moduleInstalled ? null : h('code.cmd', 'sudo apt install v4l2loopback-dkms'),
-      sys?.moduleInstalled || !sys?.secureBoot ? null : h('p.note', 'Secure Boot is on: the install asks you to choose a password, and at the next restart a blue screen asks for it (“Enroll MOK”). After that the camera can be set up here.'),
+      sys?.moduleInstalled || !sys?.secureBoot ? null : h('p.note', 'Secure Boot is on: the install asks for a new password, then for it again at the next restart (“Enroll MOK”).'),
       h('label.line', h('span', 'Set it up at every start'), toggle(s.always, (v) => { s.always = v; save(); }, { cls: 'sm' }).el),
       sys?.moduleInstalled ? setUp : button('Check again', () => void render())));
   } else {
@@ -125,11 +125,11 @@ async function render(): Promise<void> {
       field('Camera size', popup([{ value: '720', label: '1280 × 720' }, { value: '1080', label: '1920 × 1080' }], s.size, (v) => { s.size = v as State['size']; save(); openOutput(); void render(); }).el),
       h('label.line', h('span', 'Mirror the picture'), toggle(s.mirror, (v) => { s.mirror = v; save(); }, { cls: 'sm' }).el),
       error ? h('p.note', { style: 'color:#FF6B60' }, error) : null,
-      h('p.note', `Choose “${d.name}” as the camera in the call app. The picture keeps its shape, with black bars if it doesn’t match. Some apps mirror their own preview; the others see it the right way round.`)));
+      h('p.note', `Choose “${d.name}” as the camera in the call app.`)));
   }
   groups.push(h('div.side-group', h('h3', 'Virtual microphone'),
     h('label.line', h('span', 'Send the source’s sound'), toggle(s.mic && !!sys?.pactl, (v) => { s.mic = v; save(); void setMic(v).then(() => render()); }, { cls: 'sm', disabled: !sys?.pactl }).el),
-    !sys?.pactl ? h('p.note', 'Needs pactl: sudo apt install pulseaudio-utils') : h('p.note', s.mic ? `Choose “NDI Webcam Audio” as the microphone in the call app.${sys.mic ? '' : ' It appears in a moment.'}` : 'Off: no microphone is made.')));
+    !sys?.pactl ? h('p.note', 'Needs pactl: sudo apt install pulseaudio-utils') : s.mic ? h('p.note', `Choose “NDI Webcam Audio” as the microphone in the call app.${sys.mic ? '' : ' It appears in a moment.'}`) : null));
   side.replaceChildren(...groups);
 }
 
@@ -144,7 +144,6 @@ setInterval(() => {
     st?.width ? h('span', `${st.width}×${st.height} → ${dims().w}×${dims().h}  ·  ${fps} frames/s`) : '',
   );
   msg.textContent = feed ? (live ? '' : 'Waiting for the source…') : 'Choose an NDI source to use as the webcam.';
-  f.status.textContent = out ? `Virtual camera ${device()?.path ?? ''}${feed ? `  ·  ${feed.source}` : ''}` : 'Virtual camera not set up';
   setStatus(out && feed ? `Webcam shows ${splitName(feed.source).name}` : '');
 }, 1000);
 

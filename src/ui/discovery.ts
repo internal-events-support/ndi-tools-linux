@@ -2,7 +2,7 @@
 // the sources registered with it, and what it says.
 import { button, h, popup, type Child } from '@neriftafu/app-core/ui/kit';
 import type { DiscoveryState } from '../main/discovery';
-import { call, frame, setStatus, toast, toolState, windowTitle } from './common';
+import { adapterKind, call, frame, setStatus, toast, toolState, windowTitle } from './common';
 import { nt } from './env';
 
 interface State { port: number; bind: string; running: boolean }
@@ -39,16 +39,16 @@ function render(): void {
     s.port = p;
     save();
   });
-  const adapter = popup([{ value: '', label: 'All network adapters' }, ...adapters.map((a) => ({ value: a.address, label: `${a.name}  ${a.address}` }))], s.bind, (v) => { s.bind = v; save(); }, { cls: 'inline', disabled: ds.running });
+  const adapter = popup([{ value: '', label: 'All network adapters' }, ...adapters.map((a) => ({ value: a.address, label: `${adapterKind(a.name)} (${a.address})` }))], s.bind, (v) => { s.bind = v; save(); }, { cls: 'inline', disabled: ds.running });
   const go = h(`button.btn.go.${ds.running ? 'on' : 'primary'}`, ds.running ? 'Stop the server' : 'Start the server') as HTMLButtonElement;
   go.style.width = '180px';
   go.addEventListener('click', () => void (ds.running ? stop() : start()));
-  const status = !ds.available ? h('span', h('span.dot.bad'), '  This copy of the app has no discovery server in it')
-    : ds.running ? h('span', h('span.dot.ok'), `  Running on port ${ds.port || s.port}`)
-    : ds.error ? h('span.s-warn', ds.error) : h('span', h('span.dot'), '  Stopped');
+  const status = !ds.available ? h('span.s-warn', 'This copy of the app has no discovery server in it')
+    : ds.running ? h('span', `Running on port ${ds.port || s.port}`)
+    : ds.error ? h('span.s-warn', ds.error) : h('span', 'Stopped');
 
   const port = ds.port || s.port;
-  const addrs = (ds.bind ? adapters.filter((a) => a.address === ds.bind) : adapters).map((a) => (port === 5959 ? a.address : `${a.address}:${port}`));
+  const addrs = (ds.bind ? adapters.filter((a) => a.address === ds.bind) : adapters).map((a) => ({ at: port === 5959 ? a.address : `${a.address}:${port}`, via: adapterKind(a.name) }));
   const here = port === 5959 ? '127.0.0.1' : `127.0.0.1:${port}`;
   const using = usedHere.includes(here);
   const copy = (text: string) => button('Copy', () => { void navigator.clipboard.writeText(text); toast(`Copied ${text}`); }, 'sm');
@@ -57,27 +57,26 @@ function render(): void {
   scroll.replaceChildren(h('div.s-pane',
     section('Server', [
       row(status, go),
-      row('Port', portField, 'NDI’s usual port is 5959. Another port lets one computer run a server for each group of sources'),
-      row('Network adapter', adapter.el, 'Where it listens. All is right for most computers'),
-    ], 'NDI apps pointed at a discovery server find sources through it, instead of finding them on their own (multicast DNS). Use one where sources on other subnets, in the cloud, or on networks that block multicast aren’t found. It runs while this window is open.'),
-    section('Pointing NDI apps at it', [
-      ...(addrs.length ? addrs.map((a) => row(h('span.s-code', a), copy(a))) : [row('This computer has no network address now', '')]),
-      row('This computer', using ? h('span', h('span.dot.ok'), '  Uses this server') : button('Use it on this computer', () => void call<string[]>('discoveryUseHere', port).then((l) => {
+      row('Port', portField, 'Usually 5959'),
+      row('Network adapter', adapter.el),
+    ], 'Runs while this window is open.'),
+    section('Addresses', [
+      ...(addrs.length ? addrs.map((a) => row(h('span.s-code', a.at), copy(a.at), a.via)) : [row('This computer has no network address now', '')]),
+      row('This computer', using ? h('span.s-dim', 'Uses this server') : button('Use it on this computer', () => void call<string[]>('discoveryUseHere', port).then((l) => {
         if (!l) return;
         usedHere = l;
         render();
-        toast('Saved. NDI apps that are open use it once they’re restarted.');
-      }), 'sm'), using ? 'Set in Access Manager › Discovery' : 'Sets Access Manager’s discovery server to this one'),
-    ], 'On each computer, enter one of these addresses in Access Manager › Discovery (or NDI Access Manager on Windows and macOS), then restart its NDI apps.'),
+        toast('Saved. Restart NDI apps to use it.');
+      }), 'sm'), ''),
+    ], 'Enter one in Access Manager › Discovery on each computer, then restart its NDI apps.'),
     section(`Sources registered (${ds.sources.length})`, ds.sources.length
       ? ds.sources.map((x) => row(x, ''))
-      : [row(h('span.s-dim', ds.running ? 'None yet. Sources appear here when NDI apps using this server start sending.' : 'Start the server to see them.'), '')],
+      : [row(h('span.s-dim', ds.running ? 'None yet' : 'Server stopped'), '')],
       counts.length ? counts.map(([k, v]) => `${k.replace(/^Num( of)?\s*/i, '').replace(/\s*\(legacy\)/i, '').replace(/^./, (c) => c.toUpperCase())}: ${v}`).join('   ·   ') : ''),
-    section('What the server says', [h('div.s-row', h('div.s-mono.ds-log', ...(ds.log.length ? ds.log.slice(-60).map((l) => h('div', l)) : [h('div', 'Nothing yet')])))]),
+    section('Log', [h('div.s-row', h('div.s-mono.ds-log', ...(ds.log.length ? ds.log.slice(-60).map((l) => h('div', l)) : [h('div', 'Nothing yet')])))]),
   ));
   const log = scroll.querySelector('.ds-log');
   if (log) log.scrollTop = log.scrollHeight;
-  f.status.textContent = ds.running ? `Running on port ${port}  ·  ${ds.sources.length} source${ds.sources.length === 1 ? '' : 's'}` : 'Stopped';
   setStatus(ds.running ? `Discovery server on port ${port}` : '');
 }
 
