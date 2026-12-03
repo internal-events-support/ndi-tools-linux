@@ -33,6 +33,10 @@ export interface Settings {
   reopen: { tool: ToolId; key: string }[];
   /** Each tool window's own settings, by its key (e.g. "monitor-2"). */
   tools: Record<string, unknown>;
+  /** Where Studio Monitor records; empty for Videos/NDI Recordings. */
+  recordFolder?: string;
+  /** Control of Studio Monitors from a web browser. */
+  webControl?: { on: boolean; port: number; showUrl: boolean };
 }
 
 export interface Source {

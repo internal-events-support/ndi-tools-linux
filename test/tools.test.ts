@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { rcGet, rcSet } from '../src/main/vlc';
 import { props } from '../src/main/webcam';
+import { parseRecordLine, recordFile } from '../src/main/record';
 import { cells, LAYOUTS, stage } from '../src/ui/layouts';
 import { columns, patternStd, PATTERNS, rgbaToUyvy, timecode, tone } from '../src/ui/patterngen';
 
@@ -116,4 +117,12 @@ test('every Windows test pattern is there, with unique ids', () => {
   for (const label of ['Bars 601', 'Bars 709f', 'Yellow Window 709', 'IRE Field 5', 'IRE Field 100', 'IRE Low 2 Vert', 'Luma Zone Plate', 'Needle Pulse F', 'Vert Rez', 'YC', 'horzpix2', 'Color Ramp', 'Crosshatch', 'Phase 0', 'Burst']) {
     assert.ok(PATTERNS.some((p) => p.label === label), label);
   }
+});
+
+test('recordings: file names and what the recorder says', () => {
+  assert.equal(recordFile('/tmp/rec', 'STUDIO-PC (Cam 1/2)', new Date(2026, 11, 3, 9, 5, 7)), '/tmp/rec/STUDIO-PC (Cam 1 2) 2026-12-03 09.05.07.mov');
+  assert.deepEqual(parseRecordLine('[14:20:24.138]: <record_started filename="/tmp/a.mov" filename_pvw="/tmp/a.mov.preview" frame_rate_n="60000" frame_rate_d="1001"/>'), { started: true, file: '/tmp/a.mov', rate: 60000 / 1001 });
+  assert.deepEqual(parseRecordLine('[14:20:24.244]: <recording no_frames="2" timecode="732242024123" vu_dB="-20.638922"/>'), { frames: 2, vuDb: -20.638922 });
+  assert.deepEqual(parseRecordLine('[14:20:27.696]: <record_stopped no_frames="229" last_timecode="732273722393"/>'), { stopped: true, frames: 229 });
+  assert.deepEqual(parseRecordLine('NDI Stream Record v6'), {});
 });

@@ -20,7 +20,7 @@ module.exports = builderConfig({
       // X11 windows on Wayland too, so Studio Monitor can stay on top (see main.ts).
       executableArgs: ['--ozone-platform=x11'],
       extraResources: [
-        { from: 'ndi-runtime', to: 'ndi', filter: ['libndi.so*', 'ndi-discovery-server'] },
+        { from: 'ndi-runtime', to: 'ndi', filter: ['libndi.so*', 'ndi-discovery-server', 'ndi-record'] },
         { from: 'vlc/out', to: 'vlc', filter: ['*.so'] },
       ],
     },

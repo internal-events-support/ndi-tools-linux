@@ -5,7 +5,7 @@ import { ipcRenderer } from 'electron';
 import path from 'node:path';
 import { loadNdi } from '@neriftafu/app-core/main/ndi';
 
-const CHANNELS = ['sources', 'ndi', 'log', 'tools', 'update', 'settings', 'access', 'vlc', 'webcam', 'discovery'];
+const CHANNELS = ['sources', 'ndi', 'log', 'tools', 'update', 'settings', 'access', 'vlc', 'webcam', 'discovery', 'record', 'web'];
 const root = path.join(__dirname, '..');
 
 const nt = {

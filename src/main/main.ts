@@ -11,6 +11,7 @@ import { mayStart, releasesPage, Updater } from '@neriftafu/app-core/main/update
 import { TOOLS, type LogLine, type NdiInfo, type OpenTool, type ScreenSource, type Settings, type Source, type ToolId } from '../shared/types';
 import * as access from './access';
 import { DiscoveryServer } from './discovery';
+import { Recorder } from './record';
 import { disposeSystemSound, systemSound } from './sound';
 import { Vlc } from './vlc';
 import { Webcam } from './webcam';
@@ -182,6 +183,9 @@ const SIZES: Record<ToolId, [number, number, number, number]> = {
   discovery: [860, 660, 680, 480],
 };
 
+/** Windows closing only to be opened again (Studio Monitor's border): nothing of theirs is tidied away. */
+const reopening = new Set<string>();
+
 /** Opens a tool. Tools there can be several of get a new window (and key) each time unless `key` names one. */
 function openTool(tool: ToolId, key = '', init?: Record<string, unknown>): string {
   const info = TOOLS.find((t) => t.id === tool);
@@ -211,7 +215,9 @@ function openTool(tool: ToolId, key = '', init?: Record<string, unknown>): strin
     const a = d.workArea;
     return bounds.x < a.x + a.width - 40 && bounds.x + bounds.width > a.x + 40 && bounds.y < a.y + a.height - 40 && bounds.y + bounds.height > a.y;
   });
-  const win = pageWindow({ width: w, height: h, minWidth: mw, minHeight: mh, title, ...(visible ? bounds : {}), ...ownTitleBar(47) }, `${tool}.html`, { key, title }, true);
+  // Studio Monitor's "Hide window border": a window without the desktop's frame (and the page draws its own close).
+  const borderless = tool === 'monitor' && !!(settings.tools[key] as { hideBorder?: boolean } | undefined)?.hideBorder;
+  const win = pageWindow({ width: w, height: h, minWidth: mw, minHeight: mh, title, ...(visible ? bounds : {}), ...(borderless ? { frame: false } : ownTitleBar(47)) }, `${tool}.html`, { key, title, ...(borderless ? { borderless: '1' } : {}) }, true);
   tools.set(key, { win, tool, status: '' });
   const keep = () => { if (!win.isDestroyed() && !win.isFullScreen() && !win.isMaximized()) { settings.tools[`${key}:bounds`] = win.getBounds(); save(); } };
   win.on('resize', keep);
@@ -220,11 +226,13 @@ function openTool(tool: ToolId, key = '', init?: Record<string, unknown>): strin
     tools.delete(key);
     // The virtual microphone is Webcam Input's: it goes when the window does.
     if (tool === 'webcam' && !quitting) void webcam.setMic(Number(n ?? 1), false);
+    // A monitor's recording ends with its window (closed properly).
+    if (tool === 'monitor' && !reopening.has(key)) void recorder.stop(key);
     // The discovery server runs while its window is open.
     if (tool === 'discovery' && !quitting) void discovery.stop();
-    if (!quitting) { settings.reopen = settings.reopen.filter((r) => r.key !== key); save(); }
+    if (!quitting && !reopening.has(key)) { settings.reopen = settings.reopen.filter((r) => r.key !== key); save(); }
     broadcastTools();
-    if (!tools.size && !launcher) app.quit();
+    if (!tools.size && !launcher && !reopening.has(key)) app.quit();
   });
   if (!settings.reopen.some((r) => r.key === key)) { settings.reopen.push({ tool, key }); save(); }
   broadcastTools();
@@ -260,6 +268,11 @@ const webcam = new Webcam(v4l2, (l, t) => log(l, t, 'Webcam'));
 const discovery = new DiscoveryServer(
   app.isPackaged ? path.join(process.resourcesPath, 'ndi', 'ndi-discovery-server') : path.join(ROOT, 'ndi-runtime', 'ndi-discovery-server'),
   (s) => broadcast('discovery', s), (l, t) => log(l, t, 'Discovery Server'));
+// Studio Monitor's recordings, each told to its own window.
+const recorder = new Recorder(
+  app.isPackaged ? path.join(process.resourcesPath, 'ndi', 'ndi-record') : path.join(ROOT, 'ndi-runtime', 'ndi-record'),
+  (key, st) => { const w = tools.get(key)?.win; if (w && !w.isDestroyed()) w.webContents.send('record', st); }, (l, t) => log(l, t, 'Recording'));
+const recordFolder = () => settings.recordFolder || path.join(app.getPath('videos'), 'NDI Recordings');
 
 let updater: Updater;
 
@@ -286,6 +299,39 @@ const HANDLERS: Record<string, Handler> = {
   setFullScreen: (e, on: boolean) => BrowserWindow.fromWebContents(e.sender)?.setFullScreen(on),
   isFullScreen: (e) => BrowserWindow.fromWebContents(e.sender)?.isFullScreen() ?? false,
   setOnTop: (e, on: boolean) => BrowserWindow.fromWebContents(e.sender)?.setAlwaysOnTop(on, 'floating'),
+  // Studio Monitor's output: which screen, which quarter of it, and the window's border.
+  displays: () => screen.getAllDisplays().map((d, i) => ({ id: String(d.id), label: `${d.label || `Screen ${i + 1}`}  ${d.size.width}×${d.size.height}${d.id === screen.getPrimaryDisplay().id ? ' (main)' : ''}` })),
+  showOnDisplay: (e, id: string) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!win) return;
+    const d = screen.getAllDisplays().find((x) => String(x.id) === id);
+    if (!d) { win.setFullScreen(false); return; }
+    // Onto that screen first, then full screen there.
+    if (win.isFullScreen()) win.setFullScreen(false);
+    win.setBounds({ x: d.workArea.x + 40, y: d.workArea.y + 40, width: Math.min(win.getBounds().width, d.workArea.width - 80), height: Math.min(win.getBounds().height, d.workArea.height - 80) });
+    setTimeout(() => { if (!win.isDestroyed()) win.setFullScreen(true); }, 150);
+  },
+  moveToQuadrant: (e, q: 'tl' | 'tr' | 'bl' | 'br') => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!win) return;
+    if (win.isFullScreen()) win.setFullScreen(false);
+    if (win.isMaximized()) win.unmaximize();
+    const a = screen.getDisplayMatching(win.getBounds()).workArea;
+    const w = Math.floor(a.width / 2), h = Math.floor(a.height / 2);
+    win.setBounds({ x: a.x + (q.endsWith('r') ? w : 0), y: a.y + (q.startsWith('b') ? h : 0), width: w, height: h });
+  },
+  setBorder: (e, hidden: boolean) => {
+    // A window's frame can't change while it's open: it's opened again in the same place.
+    const key = keyOf(e);
+    const t = key ? tools.get(key) : null;
+    if (!key || !t) return;
+    settings.tools[key] = { ...(settings.tools[key] as object | undefined), hideBorder: hidden };
+    settings.tools[`${key}:bounds`] = t.win.getBounds();
+    saveNow();
+    reopening.add(key);
+    t.win.once('closed', () => { reopening.delete(key); openTool(t.tool, key); });
+    t.win.close();
+  },
   setTitle: (e, t: string) => BrowserWindow.fromWebContents(e.sender)?.setTitle(t),
   closeWindow: (e) => BrowserWindow.fromWebContents(e.sender)?.close(),
   restart: () => { quitting = true; app.relaunch(); app.quit(); },
@@ -337,6 +383,19 @@ const HANDLERS: Record<string, Handler> = {
   },
   webcamMic: async (_e, n: number, on: boolean) => { await webcam.setMic(n, on); broadcast('webcam'); },
   // Discovery Server
+  // Studio Monitor: recording.
+  recordState: (e) => ({ available: recorder.available(), folder: recordFolder(), state: recorder.state(keyOf(e)) }),
+  recordStart: (e, source: string) => recorder.start(keyOf(e), source, recordFolder()),
+  recordStop: (e) => recorder.stop(keyOf(e)),
+  recordFolderPick: async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender) ?? undefined;
+    const r = await dialog.showOpenDialog(win!, { title: 'Record into', defaultPath: recordFolder(), properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return recordFolder();
+    settings.recordFolder = r.filePaths[0];
+    save();
+    return recordFolder();
+  },
+  recordShow: (_e, file: string) => { if (file && fs.existsSync(file)) shell.showItemInFolder(file); else void shell.openPath(recordFolder()); },
   discoveryState: () => discovery.state(),
   discoveryStart: (_e, port: number, bind: string) => discovery.start(port, bind),
   discoveryStop: () => discovery.stop(),
@@ -379,7 +438,16 @@ app.on('second-instance', () => openLauncher());
 app.on('window-all-closed', () => app.quit());
 let cleaned = false;
 let exitTimer: NodeJS.Timeout | undefined;
-app.on('before-quit', () => {
+let recordingsClosed = false;
+app.on('before-quit', (e) => {
+  // Recordings are closed properly first (a killed recorder leaves a file that won't play); then quitting goes on.
+  if (recorder.active() && !recordingsClosed) {
+    e.preventDefault();
+    recordingsClosed = true;
+    log('info', 'Finishing recordings before quitting');
+    void recorder.stopAll().then(() => app.quit());
+    return;
+  }
   quitting = true;
   saveNow();
   // If anything holds the quit up (a screen chosen in the desktop's dialog but never used can), it ends anyway.

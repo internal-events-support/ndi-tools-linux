@@ -23,7 +23,13 @@ export interface Feed {
   drops: number;
   framesBefore: number;
   droppedBefore: number;
+  /** Frames held back for a video delay, oldest first. */
+  held?: Held[];
 }
+type FrameFmt = 'UYVY' | 'BGRA' | 'BGRX';
+interface Held { t: number; data: Uint8Array; w: number; h: number; format: FrameFmt }
+/** Buffers of held frames that have been shown, to use again. */
+const spare: Uint8Array[] = [];
 
 /**
  * How reliably the source's video and audio are coming in, 0–1 each, like NDI Studio Monitor's Connection Reliability
@@ -84,7 +90,7 @@ export class Feeds {
    * Reads new frames into the WebGL slots (slot = feed key), and the meters. Call every frame. `onFrame` sees each
    * new frame too (Webcam Input writes it to the virtual camera).
    */
-  pump(gl: VideoGL, now: number, onFrame?: (f: Feed, data: Uint8Array, w: number, h: number, format: 'UYVY' | 'BGRA' | 'BGRX') => void): void {
+  pump(gl: VideoGL, now: number, onFrame?: (f: Feed, data: Uint8Array, w: number, h: number, format: FrameFmt) => void, delayMs = 0): void {
     for (const f of this.feeds.values()) {
       let r = f.rx.readInto!(f.buf);
       if (r && !r.bytes && r.needed) {
@@ -93,9 +99,31 @@ export class Feeds {
       }
       if (r?.bytes) {
         const data = new Uint8Array(f.buf, 0, r.bytes);
-        gl.upload(f.key, data, r.width, r.height, r.format);
-        onFrame?.(f, data, r.width, r.height, r.format);
         f.last = now;
+        if (delayMs > 0) {
+          // Held back: a copy waits until it's due.
+          let copy = spare.findIndex((b) => b.length === r!.bytes);
+          const buf = copy >= 0 ? spare.splice(copy, 1)[0] : new Uint8Array(r.bytes);
+          buf.set(data);
+          (f.held ??= []).push({ t: now, data: buf, w: r.width, h: r.height, format: r.format });
+        } else {
+          gl.upload(f.key, data, r.width, r.height, r.format);
+          onFrame?.(f, data, r.width, r.height, r.format);
+        }
+      }
+      if (f.held?.length) {
+        // The newest frame that's due; older due ones are passed over. With the delay off, what's held goes at once.
+        let due: Held | null = null;
+        while (f.held.length && (delayMs <= 0 || now - f.held[0].t >= delayMs)) {
+          if (due) spare.push(due.data);
+          due = f.held.shift()!;
+        }
+        if (due) {
+          gl.upload(f.key, due.data, due.w, due.h, due.format);
+          onFrame?.(f, due.data, due.w, due.h, due.format);
+          spare.push(due.data);
+          if (spare.length > 8) spare.splice(0, spare.length - 8);
+        }
       }
       const lv = f.rx.levels?.() ?? [];
       // Peak hold that falls about 20 dB a second.

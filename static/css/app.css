@@ -80,7 +80,38 @@ body.app #app.no-top.no-bar { grid-template-rows: minmax(0, 1fr); }
 .tile { position: absolute; box-sizing: border-box; pointer-events: none; }
 .tile.multi { pointer-events: auto; border: 1px solid #000; outline: 1px solid rgba(255,255,255,.08); outline-offset: -1px; }
 .tile.multi:hover { outline-color: rgba(255,255,255,.3); }
-.tile.multi.heard { outline: 2px solid var(--green); outline-offset: -2px; }
+.tile.multi.heard { outline: 2px solid var(--blue); outline-offset: -2px; }
+/* Tally the source reports: red on program, green on preview. */
+.tile.on-program { box-shadow: inset 0 0 0 4px #e5281e; }
+.tile.on-preview { box-shadow: inset 0 0 0 4px #2bbf4b; }
+.tile.multi.on-program, .tile.multi.on-preview { box-shadow: none; }
+.tile.multi.on-program::after, .tile.multi.on-preview::after { content: ''; position: absolute; inset: 0; pointer-events: none; border: 3px solid #e5281e; }
+.tile.multi.on-preview::after { border-color: #2bbf4b; }
+/* Meter scale, beside the meters in Single. */
+.meters { flex-wrap: nowrap; }
+.mtr-scale { position: relative; width: 22px; margin-right: 2px; font-size: 9px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.mtr-scale span { position: absolute; right: 0; transform: translateY(50%); line-height: 1; }
+/* The settings panel over the picture. */
+.mon-panel { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--window-bg, #262626); }
+.mon-panel-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid rgba(0,0,0,.45); }
+.mon-panel-head h1 { margin: 0; font-size: 15px; font-weight: 600; }
+.mon-panel .s-window { flex: 1; min-height: 0; }
+.s-dim.path { font-size: var(--fs-xs); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.with-unit { display: inline-flex; align-items: center; gap: 6px; }
+.with-unit .s-field.num { width: 70px; text-align: right; }
+.gain-val { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+.route-grid { display: grid; gap: 6px 4px; align-items: center; justify-items: center; font-size: var(--fs-xs); overflow-x: auto; max-width: 100%; }
+.route-grid > span:first-child, .route-grid > .s-dim:nth-child(n) { justify-self: center; }
+/* Record: a red dot, a square while recording, and the time. */
+.rec-btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-sm); -webkit-app-region: no-drag; }
+.rec-btn:hover { background: rgba(255,255,255,.08); }
+.rec-btn i { width: 12px; height: 12px; border-radius: 50%; background: #e5281e; }
+.rec-btn.on i { border-radius: 2px; animation: rec-blink 1s steps(2) infinite; }
+.rec-btn .rec-time { font-variant-numeric: tabular-nums; color: #ff6b60; }
+.rec-btn .rec-time:empty { display: none; }
+@keyframes rec-blink { 50% { opacity: .35; } }
+/* A window without the desktop's frame: the top bar moves it. */
+body.borderless .topbar { -webkit-app-region: drag; }
 .tile.multi.heard .tile-name::before { content: '🔊'; font-size: 10px; margin-right: 5px; }
 .tile-msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-2); font-size: var(--fs-xs); text-align: center; padding: 8px; }
 .tile-bottom { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 6px 8px; pointer-events: none; }
@@ -104,8 +135,7 @@ body.app #app.no-top.no-bar { grid-template-rows: minmax(0, 1fr); }
 .rel-bar b { position: absolute; left: 2px; top: 50%; transform: translateY(-50%); font-size: 9px; line-height: 1; font-weight: 700; color: #d8d8d8; text-shadow: 0 0 1px #000, 0 0 1px #000, 0 0 2px #000; }
 .tile.multi .rel-bar b { font-size: 7px; }
 .safe { position: absolute; border: 1px dashed rgba(255,255,255,.55); pointer-events: none; }
-.safe.action { inset: 3.5%; }
-.safe.title { inset: 5%; border-color: rgba(255,214,10,.6); }
+.safe.inner { border-color: rgba(255,214,10,.6); }
 .cross { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; transform: translate(-50%, -50%); pointer-events: none;
   background: linear-gradient(rgba(255,255,255,.7), rgba(255,255,255,.7)) center / 1px 100% no-repeat, linear-gradient(rgba(255,255,255,.7), rgba(255,255,255,.7)) center / 100% 1px no-repeat; }
 /* Full screen: just the picture. */
