@@ -305,6 +305,16 @@ const HANDLERS: Record<string, Handler> = {
     vlc.play(r.filePaths, name, process.env);
     return true;
   },
+  // Test Patterns: a picture to send.
+  pickPicture: async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender) ?? undefined;
+    const r = await dialog.showOpenDialog(win!, { title: 'Choose a picture', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'svg', 'avif'] }] });
+    return r.canceled ? '' : r.filePaths[0] ?? '';
+  },
+  readPicture: (_e, file: string) => {
+    if (!/\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i.test(file)) throw new Error('That isn’t a picture');
+    try { return fs.readFileSync(file); } catch { throw new Error(`The picture ${path.basename(file)} can’t be found`); }
+  },
   // Webcam Input
   webcamSystem: () => webcam.system(),
   webcamSetUp: async (_e, always: boolean) => { await webcam.setUp(always); broadcast('webcam'); },
