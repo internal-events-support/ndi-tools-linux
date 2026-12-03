@@ -5,15 +5,18 @@ opens in its own window, and several can run at once.
 
 | Tool | What it does |
 |---|---|
-| **Studio Monitor** | Watch and listen to an NDI source, full screen if wanted, with sound meters, safe areas and a centre cross. **Multiviewer mode** shows 2 to 16 sources in a layout (2 side by side, 2×2, 1 large + 5, 3×3, 1 large + 7, 2 large + 8, 4×4): click a tile to hear it, double-click to see it alone, right-click to choose its source. Open as many monitor windows as you like. |
+| **Studio Monitor** | Watch and listen to an NDI source, or a **multiviewer** of 2 to 16 (click a tile to hear it, double-click to see it alone, right-click to choose its source). Its settings are NDI Studio Monitor's: **video** (delay, lowest latency, deinterlacing, low bandwidth, alpha and checkerboard, flips, safe areas, centre cross, the source's tally, connection reliability), **audio** (output, gain, delay, meter scale and channels, which channels go to the speakers), **output** (full screen on a chosen screen, 1:1, no border, quarters of the screen, always on top, sending what it shows as NDI, an overlay source as picture in picture or by its alpha), **recording** with NDI's recorder, and **web control** from a browser on another computer or phone. |
 | **Screen Capture** | Send a screen, a window or a camera on this computer as an NDI source, with this computer's sound or a microphone. On Wayland the desktop asks what to share. |
-| **Test Patterns** | Send SMPTE, EBU and 100% bars, a grey ramp, crosshatch, checkerboard, zone plate or a colour, with timecode, a frame counter, a moving box and a sync flash, plus 1 kHz tone, left/right ident or a sync beep. |
-| **Webcam Input** | Use an NDI source as a webcam (“NDI Webcam”) and microphone (“NDI Webcam Audio”) in video-call apps and browsers. |
-| **Access Manager** | NDI's settings for every app on this computer: groups, discovery servers, other computers to find sources on, how NDI receives (Reliable UDP, multi-TCP, UDP, TCP), multicast and network adapters. |
-| **NDI for VLC** | A VLC plugin that sends what VLC plays — picture and sound — as an NDI source. |
+| **Test Patterns** | All of NDI Test Patterns' patterns (601 and 709 bars, colour fields and windows, IRE fields and steps, multibursts, zone plates, pixel and needle patterns, ramps, crosshatch…), plus EBU and 100% bars, a checkerboard, a colour, a name slate and your own picture; with timecode, a frame counter, a moving box and a sync flash, and 1 kHz tone, left/right ident or a sync beep at a chosen level. |
+| **Webcam Input** | Up to four NDI sources as webcams (“NDI Webcam 1” to “4”) and microphones (“NDI Webcam Audio 1” to “4”) in video-call apps and browsers: one window each. |
+| **Access Manager** | NDI's settings for every app on this computer: groups, discovery servers, other computers to find sources on, how NDI receives (Reliable UDP, multi-TCP, UDP, TCP), multicast and network adapters. Saves as you go. |
+| **Router** | Four NDI sources of your own, each switched to any of eight chosen sources (and six presets), like NDI Router: receivers are moved across by NDI, nothing is re-encoded. |
+| **Bridge** | NDI sources to and from another NDI Tools for Linux, over the internet or between networks: one side hosts, the other joins with the same key. Each side shares the sources it chooses; the other gets the ones it turns on as NDI sources of its own. H.264 and Opus, encrypted. (Only with NDI Tools for Linux: NDI's own Bridge protocol isn't open.) |
+| **Discovery Server** | Runs NDI's discovery server, for networks where sources aren't found on their own. |
+| **NDI for VLC** | A VLC plugin that sends what VLC plays, picture and sound, as an NDI source. |
 
-Settings has the NDI library's version, an Activity log (sources found and lost, and anything that went wrong) and
-Updates. Installed copies update themselves from this repository's releases.
+Settings has an Activity log (sources found and lost, and anything that went wrong) and Updates. Installed copies
+update themselves from this repository's releases.
 
 ## Installing
 
@@ -43,8 +46,15 @@ sudo apt install v4l2loopback-dkms
 ```
 
 With Secure Boot on, the install asks for a password and the next restart asks for it again on a blue screen
-(“Enroll MOK”). Then press **Set up the virtual camera** in Webcam Input. The virtual microphone needs `pactl`
+(“Enroll MOK”). Then press **Set up the virtual cameras** in Webcam Input; it makes four. The virtual microphone needs `pactl`
 (`pulseaudio-utils`), which the `.deb` recommends.
+
+## Bridge across the internet
+
+The hosting side needs a TCP port others can reach: on a home or office network, forward it (5990 unless changed)
+on the router to the hosting computer. Both sides enter the same key (8 characters or more). Pictures are sent at
+up to the chosen rate (3 to 30 Mb/s for 1080p30, less for smaller pictures); when the line can't keep up, pictures
+are dropped until the next key frame rather than shown broken.
 
 ## Using NDI for VLC
 

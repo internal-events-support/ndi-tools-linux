@@ -184,6 +184,7 @@ const SIZES: Record<ToolId, [number, number, number, number]> = {
   vlc: [700, 560, 600, 420],
   discovery: [860, 660, 680, 480],
   router: [1000, 560, 820, 440],
+  bridge: [820, 680, 680, 480],
 };
 
 /** Windows closing only to be opened again (Studio Monitor's border): nothing of theirs is tidied away. */

@@ -63,6 +63,7 @@ body.app #app.no-top.no-bar { grid-template-rows: minmax(0, 1fr); }
 .tool-card[data-tool="access"] .tool-ico { background: linear-gradient(160deg, #6f7d8c, #46505c); }
 .tool-card[data-tool="vlc"] .tool-ico { background: linear-gradient(160deg, #f08a2c, #c4570f); }
 .tool-card[data-tool="discovery"] .tool-ico { background: linear-gradient(160deg, #2bb3c0, #157a86); }
+.tool-card[data-tool="bridge"] .tool-ico { background: linear-gradient(160deg, #8a9a3a, #56631c); }
 .tool-card[data-tool="router"] .tool-ico { background: linear-gradient(160deg, #d95b8f, #9c2f5c); }
 
 /* ---------- Router ---------- */

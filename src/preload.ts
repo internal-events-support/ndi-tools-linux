@@ -4,6 +4,8 @@
 import { ipcRenderer } from 'electron';
 import path from 'node:path';
 import { loadNdi } from '@neriftafu/app-core/main/ndi';
+import os from 'node:os';
+import * as bridgeNet from './main/bridge-net';
 
 const CHANNELS = ['sources', 'ndi', 'log', 'tools', 'update', 'settings', 'access', 'vlc', 'webcam', 'discovery', 'record', 'web'];
 const root = path.join(__dirname, '..');
@@ -33,6 +35,8 @@ const native = {
     }
     return v4l2;
   },
+  /** Bridge's encrypted connections (the page can't open sockets itself). */
+  bridge: { host: bridgeNet.host, join: bridgeNet.join, hostname: () => os.hostname().toUpperCase() },
 };
 
 Object.assign(window, { nt, native });
