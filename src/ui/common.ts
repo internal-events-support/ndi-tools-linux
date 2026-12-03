@@ -1,6 +1,6 @@
 // The parts every window is built from: the top bar (the title bar on Windows-style frames, under the desktop's own on
 // Linux), the status bar with the version, the NDI source list, toasts and each tool window's saved settings.
-import { h, icon, popup, type Child, type OptList } from '@neriftafu/app-core/ui/kit';
+import { esc, h, icon, type Child, type OptList } from '@neriftafu/app-core/ui/kit';
 import type { Source } from '../shared/types';
 import { nt } from './env';
 
@@ -55,11 +55,19 @@ export function splitName(full: string): { machine: string; name: string } {
   return m ? { machine: m[1], name: m[2] } : { machine: '', name: full };
 }
 
-/** A source popup, grouped by computer, that keeps a chosen source listed while it's away. */
+/**
+ * A source popup, grouped by computer, that keeps a chosen source listed while it's away. It follows the sources as
+ * they come and go, focused or not (the kit's popup leaves a focused one alone), and looks again as it's clicked.
+ * Only while its list is open is it left alone, so the list doesn't change under the pointer.
+ */
 export function sourcePopup(value: string, onChange: (v: string) => void, opts: { none?: string; cls?: string } = {}) {
   let v = value;
-  const p = popup([], v, (x) => { v = x; onChange(x); }, { cls: opts.cls ?? '' });
+  const select = h('select');
+  const el = h('label.popup', select);
+  if (opts.cls) el.className += ' ' + opts.cls;
+  let open = false;
   const render = (list: Source[]) => {
+    if (open) return;
     const byMachine = new Map<string, Source[]>();
     for (const s of list) {
       const m = splitName(s.name).machine || 'Other';
@@ -68,10 +76,24 @@ export function sourcePopup(value: string, onChange: (v: string) => void, opts: 
     const opt: OptList = [{ value: '', label: opts.none ?? 'None' }];
     if (v && !list.some((s) => s.name === v)) opt.push({ value: v, label: `${v} (not found)` });
     for (const [m, l] of byMachine) opt.push({ group: m, options: l.map((s) => ({ value: s.name, label: splitName(s.name).name })) });
-    p.set(opt, v);
+    const html = opt.map((o) => 'group' in o
+      ? `<optgroup label="${esc(o.group)}">${o.options.map((x) => `<option value="${esc(x.value)}">${esc(x.label)}</option>`).join('')}</optgroup>`
+      : `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
+    if (select.dataset.html !== html) { select.innerHTML = html; select.dataset.html = html; }
+    select.value = v;
   };
+  // Clicked (or opened from the keyboard): the newest list first, then it opens.
+  const opening = () => { open = false; render(current); open = true; };
+  select.addEventListener('mousedown', opening);
+  select.addEventListener('keydown', (e) => { if ([' ', 'Enter', 'ArrowDown', 'ArrowUp'].includes(e.key) && !open) opening(); });
+  const closed = () => { if (open) { open = false; render(current); } };
+  select.addEventListener('change', () => { v = select.value; open = false; onChange(v); render(current); });
+  select.addEventListener('blur', closed);
+  // Closed without choosing (Esc, or a click elsewhere): the list may be stale by then.
+  select.addEventListener('keyup', (e) => { if (e.key === 'Escape') closed(); });
+  addEventListener('mousedown', (e) => { if (e.target !== select) closed(); }, true);
   onSources(render);
-  return { el: p.el, set: (x: string) => { v = x; render(current); } };
+  return { el, set: (x: string) => { v = x; render(current); } };
 }
 
 // ---- each tool window's own settings ------------------------------------------------------------------------------
