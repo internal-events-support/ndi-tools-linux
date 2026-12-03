@@ -25,7 +25,7 @@
     "dist:linux": "npm run build && electron-builder --linux --publish never"
   },
   "devDependencies": {
-    "@neriftafu/app-core": "github:internal-events-support/neriftafu-app-core#v0.5.1",
+    "@neriftafu/app-core": "github:internal-events-support/neriftafu-app-core#v0.5.2",
     "@types/node": "^22.20.5",
     "@types/qrcode": "^1.5.6",
     "electron": "^45.3.2",
