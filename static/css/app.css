@@ -156,6 +156,8 @@ body.fs.idle, body.fs.idle * { cursor: none !important; }
 /* ---------- Access Manager and NDI for VLC: settings-style pages ---------- */
 .page { height: 100%; display: flex; flex-direction: column; min-height: 0; }
 .page .s-window { flex: 1; min-height: 0; }
+/* Pages without a sidebar (Discovery Server, NDI for VLC): the content may shrink, so its scroll area scrolls. */
+.page > .s-content { flex: 1; min-height: 0; }
 .page-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid rgba(0,0,0,.45); background: #262626; }
 .page-foot .msg { flex: 1; font-size: var(--fs-xs); color: var(--text-2); }
 .page-foot .msg.bad { color: #FF6B60; }
