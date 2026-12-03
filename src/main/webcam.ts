@@ -4,7 +4,7 @@
 // v4l2loopback is a kernel module from the distribution (v4l2loopback-dkms). Loading it needs an administrator, and
 // with Secure Boot on, the first install asks for a key to be enrolled at the next start. The app loads it with the
 // options it needs, and can make that happen at every start.
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { findOnPath } from '@neriftafu/app-core/main/platform';
 import type { WebcamSystem } from '../shared/types';
@@ -109,5 +109,12 @@ export class Webcam {
   /** Takes away what the app made: call at quit. */
   async dispose(): Promise<void> {
     await this.setMic(false).catch(() => undefined);
+  }
+
+  /** The same, at once: used as the app ends, which mustn't wait. Each pactl call takes a few milliseconds. */
+  disposeNow(): void {
+    for (const m of this.modules.splice(0).reverse()) {
+      try { execFileSync('pactl', ['unload-module', String(m)], { timeout: 3000, stdio: 'ignore' }); } catch { /* already gone */ }
+    }
   }
 }

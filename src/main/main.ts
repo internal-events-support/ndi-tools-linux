@@ -310,18 +310,23 @@ app.on('before-quit', () => {
   // If anything holds the quit up (a screen chosen in the desktop's dialog but never used can), it ends anyway.
   exitTimer ??= setTimeout(() => {
     log('warn', 'The app did not end by itself after quitting; ending it');
-    void Promise.allSettled([webcam.dispose(), disposeSystemSound()]).finally(() => app.exit(0));
+    tidy();
+    app.exit(0);
   }, 5000);
 });
-app.on('will-quit', (e) => {
-  // The virtual microphone and system-sound source go with the app.
+/**
+ * The virtual microphone and system-sound source go with the app. Done at once, without holding the quit up: once
+ * will-quit has been held back, Electron ignores quitting again, and the update (installed on 'quit') never would be.
+ */
+function tidy(): void {
   if (cleaned) return;
-  e.preventDefault();
   cleaned = true;
+  webcam.disposeNow();
+  disposeSystemSound();
+}
+app.on('will-quit', () => {
   log('info', 'Quitting');
-  void Promise.allSettled([webcam.dispose(), disposeSystemSound()]).then((r) => {
-    for (const x of r) if (x.status === 'rejected') console.error('Tidying up:', x.reason);
-  }).finally(() => app.quit());
+  tidy();
 });
 // Ended by the system (logging out, shutting down, kill): the same way as quitting, so the virtual devices go too.
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(sig, () => app.quit());

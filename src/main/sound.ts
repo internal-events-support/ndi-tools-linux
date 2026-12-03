@@ -1,6 +1,6 @@
 // "This computer's sound" for Screen Capture: a PulseAudio / PipeWire source that carries whatever is playing (the
 // default output's monitor), which the capture window then records like a microphone. It exists while the app runs.
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { findOnPath } from '@neriftafu/app-core/main/platform';
 import { props, unloadNamed } from './webcam';
 
@@ -25,7 +25,10 @@ export async function systemSound(): Promise<string> {
   return SYSTEM_SOUND_LABEL;
 }
 
-export async function disposeSystemSound(): Promise<void> {
-  if (module) console.log(`Removing this computer's sound (module ${module})`, (await pactl(['unload-module', String(module)])).out.trim());
+/** Removes the source, at once: used as the app ends, which mustn't wait. */
+export function disposeSystemSound(): void {
+  if (module) {
+    try { execFileSync('pactl', ['unload-module', String(module)], { timeout: 3000, stdio: 'ignore' }); } catch { /* already gone */ }
+  }
   module = 0;
 }
