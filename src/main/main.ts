@@ -12,6 +12,8 @@ import { TOOLS, type LogLine, type NdiInfo, type OpenTool, type ScreenSource, ty
 import * as access from './access';
 import { DiscoveryServer } from './discovery';
 import { Recorder } from './record';
+import { WebControl, type MonitorCommand, type MonitorReport } from './web';
+import os from 'node:os';
 import { disposeSystemSound, systemSound } from './sound';
 import { Vlc } from './vlc';
 import { Webcam } from './webcam';
@@ -226,6 +228,7 @@ function openTool(tool: ToolId, key = '', init?: Record<string, unknown>): strin
     tools.delete(key);
     // The virtual microphone is Webcam Input's: it goes when the window does.
     if (tool === 'webcam' && !quitting) void webcam.setMic(Number(n ?? 1), false);
+    if (tool === 'monitor' && !reopening.has(key)) monitorReports.delete(key);
     // A monitor's recording ends with its window (closed properly).
     if (tool === 'monitor' && !reopening.has(key)) void recorder.stop(key);
     // The discovery server runs while its window is open.
@@ -273,6 +276,25 @@ const recorder = new Recorder(
   app.isPackaged ? path.join(process.resourcesPath, 'ndi', 'ndi-record') : path.join(ROOT, 'ndi-runtime', 'ndi-record'),
   (key, st) => { const w = tools.get(key)?.win; if (w && !w.isDestroyed()) w.webContents.send('record', st); }, (l, t) => log(l, t, 'Recording'));
 const recordFolder = () => settings.recordFolder || path.join(app.getPath('videos'), 'NDI Recordings');
+// Web control of the Studio Monitors: each monitor reports itself; commands from the page go to its window.
+const monitorReports = new Map<string, MonitorReport>();
+const web = new WebControl(
+  () => [...monitorReports.values()].filter((m) => tools.has(m.key)),
+  () => sources.map((x) => x.name),
+  (key: string, c: MonitorCommand) => { const w = tools.get(key)?.win; if (!w || w.isDestroyed() || tools.get(key)?.tool !== 'monitor') return false; w.webContents.send('web', c); return true; },
+  (l, t) => log(l, t, 'Web control'),
+  os.hostname(),
+);
+const webSettings = () => ({ on: false, port: 8090, showUrl: true, ...(settings.webControl ?? {}) });
+async function webInfo(): Promise<{ on: boolean; port: number; showUrl: boolean; urls: string[]; error: string; qr: string }> {
+  const i = web.info();
+  return { ...webSettings(), ...i, on: i.on, qr: i.urls[0] ? await web.qr(i.urls[0]) : '' };
+}
+async function applyWeb(): Promise<void> {
+  const w = webSettings();
+  if (w.on) await web.start(w.port); else web.stop();
+  broadcast('web', { info: await webInfo() });
+}
 
 let updater: Updater;
 
@@ -396,6 +418,17 @@ const HANDLERS: Record<string, Handler> = {
     return recordFolder();
   },
   recordShow: (_e, file: string) => { if (file && fs.existsSync(file)) shell.showItemInFolder(file); else void shell.openPath(recordFolder()); },
+  // Web control
+  monitorReport: (e, r: Omit<MonitorReport, 'key'>) => { const key = keyOf(e); if (key) monitorReports.set(key, { ...r, key }); },
+  webInfo: () => webInfo(),
+  webSet: async (_e, p: Partial<{ on: boolean; port: number; showUrl: boolean }>) => {
+    const port = p.port !== undefined ? Math.round(Number(p.port)) : undefined;
+    if (port !== undefined && (!Number.isInteger(port) || port < 1024 || port > 65535)) throw new Error('The port is 1024 to 65535');
+    settings.webControl = { ...webSettings(), ...p, ...(port !== undefined ? { port } : {}) };
+    save();
+    await applyWeb();
+    return webInfo();
+  },
   discoveryState: () => discovery.state(),
   discoveryStart: (_e, port: number, bind: string) => discovery.start(port, bind),
   discoveryStop: () => discovery.stop(),
@@ -467,6 +500,7 @@ function tidy(): void {
   webcam.disposeNow();
   disposeSystemSound();
   discovery.stopNow();
+  web.stop();
 }
 app.on('will-quit', () => {
   log('info', 'Quitting');
@@ -488,6 +522,7 @@ void app.whenReady().then(() => {
     else cb({});
   });
   startNdi();
+  void applyWeb();
   updater = new Updater({
     automatic: () => settings.autoUpdate,
     // Not while a tool is sending or showing something (it says what in its status).

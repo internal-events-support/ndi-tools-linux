@@ -250,6 +250,8 @@ function buildOverlay(): void {
   if (s.mode === 'single' || solo) {
     // Inside the picture's box, so they're placed against the picture and not the window.
     const el = make(0, () => single, false);
+    // Guides only over a picture.
+    if (!single) { layout(); return; }
     if (s.safeArea === 'ebu') el.append(h('div.safe', { style: 'inset:3.5%' }), h('div.safe.inner', { style: 'inset:5%' }));
     else if (s.safeArea === 'smpte') el.append(h('div.safe', { style: 'inset:5%' }), h('div.safe.inner', { style: 'inset:10%' }));
     else if (s.safeArea === '4:3') el.append(h('div.safe.inner', { style: 'inset:0 12.5%' }));
@@ -483,6 +485,61 @@ panelPages.record = { label: 'Recording', icon: 'record', build: async () => {
   ];
 } };
 
+// ---- web control: this monitor told to the page, and the page's commands done here ----------------------------------------
+interface WebInfo { on: boolean; port: number; showUrl: boolean; urls: string[]; error: string; qr: string }
+let webInfo: WebInfo | null = null;
+let reported = '';
+function report(): void {
+  const r = {
+    title: windowTitle, mode: s.mode, source: s.source, layout: s.layout, tiles: s.tiles, tileCount: LAYOUTS.find((l) => l.id === s.layout)?.tiles ?? 4,
+    layouts: LAYOUTS.map((l) => ({ id: l.id, label: l.label })), audioTile: s.audioTile, muted: s.muted, volume: s.volume,
+    recording: !!rec?.recording, recordSeconds: rec?.seconds ?? 0, fullscreen: fs,
+  };
+  const j = JSON.stringify(r);
+  if (j === reported) return;
+  reported = j;
+  void nt.call('monitorReport', r);
+}
+setInterval(report, 1000);
+nt.on('web', ((c: { info?: WebInfo; source?: string; mode?: 'single' | 'multi'; layout?: string; tile?: { index: number; source: string }; audioTile?: number; muted?: boolean; volume?: number; record?: boolean; fullscreen?: boolean }) => {
+  if (c.info) { webInfo = c.info; status(); if (panelEl && panelPage === 'web') void renderPanel(); return; }
+  if (c.source !== undefined) { s.source = c.source; srcPopup.set(c.source); }
+  if (c.mode) { s.mode = c.mode; solo = ''; mode.set(c.mode); }
+  if (c.layout && LAYOUTS.some((l) => l.id === c.layout)) { s.layout = c.layout; layoutPopup.set(LAYOUTS.map((l) => ({ value: l.id, label: l.label })), c.layout); }
+  if (c.tile) { while (s.tiles.length <= c.tile.index) s.tiles.push(''); s.tiles[c.tile.index] = c.tile.source; }
+  if (c.audioTile !== undefined) s.audioTile = c.audioTile;
+  if (c.muted !== undefined || c.volume !== undefined) {
+    if (c.muted !== undefined) s.muted = c.muted;
+    if (c.volume !== undefined) s.volume = c.volume;
+    player.setVolume(s.volume, s.muted);
+    soundBtn.replaceChildren(icon(s.muted ? 'mute' : 'speaker'));
+  }
+  if (c.record !== undefined && c.record !== !!rec?.recording) recBtn.click();
+  if (c.fullscreen !== undefined && c.fullscreen !== fs) setFs(c.fullscreen);
+  save();
+  rebuild();
+  report();
+}) as never);
+void call<WebInfo>('webInfo').then((i) => { webInfo = i ?? null; status(); });
+
+panelPages.web = { label: 'Web control', icon: 'globe', build: async () => {
+  const i = (await call<WebInfo>('webInfo')) ?? webInfo;
+  const set = (p: Partial<WebInfo>) => void call<WebInfo>('webSet', p).then((x) => { if (x) { webInfo = x; void renderPanel(); status(); } });
+  const portFld = textField(String(i?.port ?? 8090), (v) => set({ port: Number(v) }), { cls: 's-field num' });
+  const qr = h('div.web-qr');
+  if (i?.qr) qr.innerHTML = i.qr;
+  return [
+    psection('Web control', [
+      prow('Allow web control', toggle(!!i?.on, (v) => set({ on: v }), { cls: 's-switch' }).el, 'For every Studio Monitor in this app'),
+      prow('Port', portFld.el),
+      prow('Show the address on monitors', toggle(i?.showUrl ?? true, (v) => set({ showUrl: v }), { cls: 's-switch' }).el, 'With a QR code, while a monitor shows nothing'),
+      i?.error ? prow(h('span.s-warn', i.error), '') : null,
+      ...(i?.on ? (i.urls.length ? i.urls : ['']).map((u) => prow(u ? h('span.s-code', u) : 'This computer has no network address now', u ? button('Open', () => void call('openExternal', u), 'sm') : '')) : []),
+      i?.on && i.qr ? h('div.s-row', qr) : null,
+    ], 'Choose sources, switch to the multiviewer, change the sound, record and go full screen from a browser on another computer or phone. Anyone who can reach this computer can use it.'),
+  ];
+} };
+
 /** The panel over the picture, on the page chosen. */
 async function renderPanel(): Promise<void> {
   if (!panelEl) return;
@@ -645,6 +702,12 @@ function status(): void {
   const connecting = fd && !fd.stats?.connected;
   empty.hidden = !!(multi || (fd && !connecting));
   empty.textContent = multi ? '' : fd ? (connecting ? `Connecting to ${splitName(fd.source).name}…` : '') : sources().length ? 'Choose a source at the top.' : 'Looking for NDI sources on the network…';
+  // Showing nothing, with web control on: its address, as NDI Studio Monitor does.
+  if (!multi && !fd && webInfo?.on && webInfo.showUrl && webInfo.urls[0]) {
+    const qr = h('div.idle-qr');
+    qr.innerHTML = webInfo.qr;
+    empty.append(h('div.idle-web', qr, h('div', h('div.s-dim', 'Web control'), h('div', webInfo.urls[0]))));
+  }
   const showing = multi ? tileFeeds.filter(Boolean).length : fd ? 1 : 0;
   setStatus(showing ? (multi ? `Multiviewer, ${showing} sources` : `Showing ${splitName(fd!.source).name}`) : '');
 }

@@ -97,6 +97,9 @@ body.app #app.no-top.no-bar { grid-template-rows: minmax(0, 1fr); }
 .mon-panel-head h1 { margin: 0; font-size: 15px; font-weight: 600; }
 .mon-panel .s-window { flex: 1; min-height: 0; }
 .s-dim.path { font-size: var(--fs-xs); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.web-qr svg { width: 160px; height: 160px; display: block; border-radius: 6px; }
+.idle-web { position: absolute; left: 16px; bottom: 16px; display: flex; align-items: flex-end; gap: 12px; font-size: var(--fs-sm); text-align: left; }
+.idle-qr svg { width: 110px; height: 110px; display: block; border-radius: 4px; }
 .with-unit { display: inline-flex; align-items: center; gap: 6px; }
 .with-unit .s-field.num { width: 70px; text-align: right; }
 .gain-val { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }

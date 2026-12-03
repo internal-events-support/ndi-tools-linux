@@ -3,6 +3,7 @@ import test from 'node:test';
 import { rcGet, rcSet } from '../src/main/vlc';
 import { props } from '../src/main/webcam';
 import { parseRecordLine, recordFile } from '../src/main/record';
+import { cleanCommand } from '../src/main/web';
 import { cells, LAYOUTS, stage } from '../src/ui/layouts';
 import { columns, patternStd, PATTERNS, rgbaToUyvy, timecode, tone } from '../src/ui/patterngen';
 
@@ -125,4 +126,11 @@ test('recordings: file names and what the recorder says', () => {
   assert.deepEqual(parseRecordLine('[14:20:24.244]: <recording no_frames="2" timecode="732242024123" vu_dB="-20.638922"/>'), { frames: 2, vuDb: -20.638922 });
   assert.deepEqual(parseRecordLine('[14:20:27.696]: <record_stopped no_frames="229" last_timecode="732273722393"/>'), { stopped: true, frames: 229 });
   assert.deepEqual(parseRecordLine('NDI Stream Record v6'), {});
+});
+
+test('web control: only known commands, of the right kinds, get through', () => {
+  assert.deepEqual(cleanCommand({ source: 'A (B)', muted: true, volume: 3, evil: 'x', mode: 'other' }), { source: 'A (B)', muted: true, volume: 1 });
+  assert.deepEqual(cleanCommand({ tile: { index: 2, source: 'X' }, audioTile: 1, record: false }), { tile: { index: 2, source: 'X' }, audioTile: 1, record: false });
+  assert.deepEqual(cleanCommand({ tile: { index: -1, source: 'X' }, audioTile: 'a' }), {});
+  assert.deepEqual(cleanCommand(null), {});
 });
