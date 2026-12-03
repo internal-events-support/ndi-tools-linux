@@ -183,7 +183,7 @@ const SIZES: Record<ToolId, [number, number, number, number]> = {
   access: [820, 640, 680, 480],
   vlc: [700, 560, 600, 420],
   discovery: [860, 660, 680, 480],
-  router: [1000, 560, 820, 440],
+  router: [1060, 740, 760, 520],
   bridge: [820, 680, 680, 480],
 };
 

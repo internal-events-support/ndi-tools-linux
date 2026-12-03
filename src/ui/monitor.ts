@@ -101,11 +101,11 @@ const viewBtn = iconButton('eye', () => viewPop(), 'What to show');
 const settingsBtn = iconButton('sliders', () => openSourceSettings(), 'Source settings');
 settingsBtn.disabled = true;
 const gearBtn = iconButton('gear', () => openPanel(), 'Monitor settings');
-const recBtn = h('button.rec-btn', { title: 'Record' }, h('i'), h('span.rec-time')) as HTMLButtonElement;
+// Record: an icon button like the others, red with the time while it records.
+const recBtn = h('button.icon-btn.rec-btn', { title: 'Record' }, icon('record'), h('span.rec-time')) as HTMLButtonElement;
 const f = frame('Studio Monitor', {
-  left: [recBtn],
   center: h('div.center-ctl', srcPopup.el, layoutPopup.el),
-  right: [mode.el, soundBtn, viewBtn, settingsBtn, gearBtn, iconButton('fullScreen', () => setFs(true), 'Full screen (F11)'), ...(borderless ? [iconButton('x', () => void nt.call('closeWindow'), 'Close')] : [])],
+  right: [mode.el, recBtn, soundBtn, viewBtn, settingsBtn, gearBtn, iconButton('fullScreen', () => setFs(true), 'Full screen (F11)'), ...(borderless ? [iconButton('x', () => void nt.call('closeWindow'), 'Close')] : [])],
 });
 if (borderless) document.body.classList.add('borderless');
 const canvas = h('canvas.video');

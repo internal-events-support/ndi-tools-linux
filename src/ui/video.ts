@@ -86,8 +86,9 @@ export class VideoGL {
   private uAlpha: WebGLUniformLocation;
   private uDeint: WebGLUniformLocation;
 
-  constructor(private canvas: HTMLCanvasElement) {
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: false, desynchronized: true, premultipliedAlpha: false });
+  /** `transparent`: what isn't a picture shows what's under the canvas (pictures drawn over a page). */
+  constructor(private canvas: HTMLCanvasElement, private transparent = false) {
+    const gl = canvas.getContext('webgl2', { alpha: transparent, antialias: false, preserveDrawingBuffer: false, desynchronized: true, premultipliedAlpha: false });
     if (!gl) throw new Error('This computer can’t draw video here (no WebGL2)');
     this.gl = gl;
     const sh = (type: number, src: string) => {
@@ -180,7 +181,7 @@ export class VideoGL {
     const H = Math.max(1, Math.round(this.canvas.clientHeight * dpr));
     if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
     gl.viewport(0, 0, W, H);
-    gl.clearColor(0, 0, 0, 1);
+    gl.clearColor(0, 0, 0, this.transparent ? 0 : 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(this.prog);
     for (const it of items) {
