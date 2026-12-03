@@ -13,13 +13,15 @@ export interface ToolInfo {
   icon: string;
   /** Several windows of it can be open, each its own source or monitor. */
   many: boolean;
+  /** At most this many of them. */
+  max?: number;
 }
 
 export const TOOLS: ToolInfo[] = [
   { id: 'monitor', name: 'Studio Monitor', blurb: 'Watch and listen to NDI sources, one at a time or as a multiviewer.', icon: 'monitor', many: true },
   { id: 'capture', name: 'Screen Capture', blurb: 'Send a screen, a window or a camera on this computer as an NDI source.', icon: 'screen', many: true },
   { id: 'patterns', name: 'Test Patterns', blurb: 'Send colour bars, grids and tone as an NDI source.', icon: 'palette', many: true },
-  { id: 'webcam', name: 'Webcam Input', blurb: 'Use an NDI source as a webcam and microphone in video-call apps.', icon: 'videoCam', many: false },
+  { id: 'webcam', name: 'Webcam Input', blurb: 'Use NDI sources as up to four webcams and microphones in video-call apps.', icon: 'videoCam', many: true, max: 4 },
   { id: 'access', name: 'Access Manager', blurb: 'Choose which groups and networks NDI uses on this computer.', icon: 'people', many: false },
   { id: 'vlc', name: 'NDI for VLC', blurb: 'Opens VLC sending what it plays as an NDI source.', icon: 'film', many: false },
   { id: 'discovery', name: 'Discovery Server', blurb: 'Run an NDI discovery server, for networks where sources aren’t found on their own.', icon: 'database', many: false },
@@ -83,8 +85,8 @@ export interface WebcamSystem {
   secureBoot: boolean;
   /** pactl is there, for the virtual microphone. */
   pactl: boolean;
-  /** The virtual microphone exists now. */
-  mic: boolean;
+  /** The virtual microphones that exist now, by camera number. */
+  mics: number[];
 }
 
 export interface ScreenSource {

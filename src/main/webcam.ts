@@ -1,5 +1,5 @@
-// Webcam Input's system side: the virtual camera (a v4l2loopback device) and the virtual microphone (a PulseAudio /
-// PipeWire sink whose sound comes out of a source called "NDI Webcam Audio").
+// Webcam Input's system side: four virtual cameras ("NDI Webcam 1" to "4", v4l2loopback devices) and a virtual
+// microphone for each ("NDI Webcam Audio 1" to "4": a PulseAudio / PipeWire sink whose sound comes out of a source).
 //
 // v4l2loopback is a kernel module from the distribution (v4l2loopback-dkms). Loading it needs an administrator, and
 // with Secure Boot on, the first install asks for a key to be enrolled at the next start. The app loads it with the
@@ -9,13 +9,19 @@ import fs from 'node:fs';
 import { findOnPath } from '@neriftafu/app-core/main/platform';
 import type { WebcamSystem } from '../shared/types';
 
-export const CAMERA_LABEL = 'NDI Webcam';
+/** How many cameras there are, one per Webcam Input window. */
+export const CAMERAS = 4;
 const VIDEO_NR = 40;
-export const SINK = 'ndi_webcam_audio';
-export const MIC = 'ndi_webcam_mic';
-export const MIC_LABEL = 'NDI Webcam Audio';
-/** What the window plays into; its monitor is the microphone. */
-export const MIC_SINK_LABEL = 'NDI Webcam Audio (to the microphone)';
+export const cameraLabel = (n: number) => `NDI Webcam ${n}`;
+export const cameraPath = (n: number) => `/dev/video${VIDEO_NR + n - 1}`;
+/** Before there were four: one camera and microphone, without a number. */
+export const OLD_CAMERA_LABEL = 'NDI Webcam';
+const OLD_SINK = 'ndi_webcam_audio', OLD_MIC = 'ndi_webcam_mic';
+export const sinkName = (n: number) => `ndi_webcam_audio_${n}`;
+export const micName = (n: number) => `ndi_webcam_mic_${n}`;
+export const micLabel = (n: number) => `NDI Webcam Audio ${n}`;
+/** What a window plays into; its monitor is the microphone. */
+export const micSinkLabel = (n: number) => `NDI Webcam Audio ${n} (to the microphone)`;
 
 /**
  * A module's name property. pactl hands the module one argument string, so a name with spaces is quoted inside the
@@ -41,8 +47,8 @@ const run = (cmd: string, args: string[], timeout = 15e3): Promise<{ ok: boolean
 type V4l2 = { list(): { path: string; name: string; driver: string; loopback: boolean }[] } | null;
 
 export class Webcam {
-  /** PulseAudio module numbers this app loaded, to unload at quit. */
-  private modules: number[] = [];
+  /** PulseAudio module numbers this app loaded for each camera's microphone, to unload when it goes. */
+  private modules = new Map<number, number[]>();
   constructor(private v4l2: () => V4l2, private log: (level: 'info' | 'warn' | 'error', text: string) => void) {}
 
   async system(): Promise<WebcamSystem> {
@@ -55,16 +61,17 @@ export class Webcam {
       devices,
       secureBoot: /SecureBoot enabled/i.test(sb.out),
       pactl: !!findOnPath('pactl'),
-      mic: await this.micExists(),
+      mics: await this.micsThere(),
     };
   }
 
   /**
-   * Loads v4l2loopback with a camera called "NDI Webcam" (exclusive_caps, so browsers and call apps list it as a
-   * camera), and when `always` is set, has the system do so at every start.
+   * Loads v4l2loopback with four cameras, "NDI Webcam 1" to "4" (exclusive_caps, so browsers and call apps list them
+   * as cameras), and when `always` is set, has the system do so at every start.
    */
   async setUp(always: boolean): Promise<void> {
-    const opts = `devices=1 video_nr=${VIDEO_NR} card_label="${CAMERA_LABEL}" exclusive_caps=1`;
+    const n = Array.from({ length: CAMERAS }, (_, i) => i + 1);
+    const opts = `devices=${CAMERAS} video_nr=${n.map((i) => VIDEO_NR + i - 1).join(',')} card_label="${n.map(cameraLabel).join(',')}" exclusive_caps=${n.map(() => 1).join(',')}`;
     const steps = [
       // Reloaded only when nothing is using it, so a camera in use isn't pulled away.
       `{ lsmod | grep -q '^v4l2loopback ' && modprobe -r v4l2loopback 2>/dev/null; true; }`,
@@ -75,46 +82,52 @@ export class Webcam {
       steps.push(`echo v4l2loopback > /etc/modules-load.d/ndi-webcam.conf`);
     }
     const r = await run('pkexec', ['sh', '-c', steps.join(' && ')], 120e3);
-    if (!r.ok) throw new Error(r.code === 126 ? 'Not changed: the password was not given' : `The virtual camera could not be set up: ${r.out.trim().split('\n').pop()}`);
-    this.log('info', `Virtual camera set up${always ? ', and at every start' : ''}`);
+    if (!r.ok) throw new Error(r.code === 126 ? 'Not changed: the password was not given' : /in use/i.test(r.out) ? 'A virtual camera is in use: close the apps using it, then try again' : `The virtual cameras could not be set up: ${r.out.trim().split('\n').pop()}`);
+    this.log('info', `${CAMERAS} virtual cameras set up${always ? ', and at every start' : ''}`);
   }
 
-  private async micExists(): Promise<boolean> {
-    if (!findOnPath('pactl')) return false;
+  private async micsThere(): Promise<number[]> {
+    if (!findOnPath('pactl')) return [];
     const r = await run('pactl', ['list', 'short', 'sources']);
-    return r.ok && r.out.split('\n').some((l) => l.split('\t')[1] === MIC);
+    if (!r.ok) return [];
+    const names = new Set(r.out.split('\n').map((l) => l.split('\t')[1]));
+    return Array.from({ length: CAMERAS }, (_, i) => i + 1).filter((n) => names.has(micName(n)));
   }
 
-  /** Makes the virtual microphone (for as long as the app runs), or removes it. */
-  async setMic(on: boolean): Promise<void> {
+  /** Makes camera n's virtual microphone (for as long as its window is open), or removes it. */
+  async setMic(n: number, on: boolean): Promise<void> {
     if (!findOnPath('pactl')) throw new Error('pactl is not installed (sudo apt install pulseaudio-utils)');
     if (!on) {
-      for (const m of this.modules.splice(0).reverse()) await run('pactl', ['unload-module', String(m)]);
+      for (const m of (this.modules.get(n) ?? []).reverse()) await run('pactl', ['unload-module', String(m)]);
+      this.modules.delete(n);
       return;
     }
-    if (this.modules.length && await this.micExists()) return;
-    // Left from a run that ended without tidying up: replaced, so its names are right.
-    await unloadNamed(SINK, MIC);
+    if (this.modules.get(n)?.length && (await this.micsThere()).includes(n)) return;
+    // Left from a run that ended without tidying up (or from before there were four): replaced, so the names are right.
+    await unloadNamed(sinkName(n), micName(n), ...(n === 1 ? [OLD_SINK, OLD_MIC] : []));
+    const mods: number[] = [];
+    this.modules.set(n, mods);
     const load = async (args: string[]) => {
       const r = await run('pactl', ['load-module', ...args]);
-      const n = Number(r.out.trim());
-      if (!r.ok || !Number.isInteger(n)) throw new Error(`The virtual microphone could not be made: ${r.out.trim()}`);
-      this.modules.push(n);
+      const id = Number(r.out.trim());
+      if (!r.ok || !Number.isInteger(id)) throw new Error(`The virtual microphone could not be made: ${r.out.trim()}`);
+      mods.push(id);
     };
-    await load(['module-null-sink', `sink_name=${SINK}`, props('sink', MIC_SINK_LABEL), 'rate=48000', 'channels=2']);
-    await load(['module-remap-source', `master=${SINK}.monitor`, `source_name=${MIC}`, props('source', MIC_LABEL)]);
-    this.log('info', `Virtual microphone "${MIC_LABEL}" made`);
+    await load(['module-null-sink', `sink_name=${sinkName(n)}`, props('sink', micSinkLabel(n)), 'rate=48000', 'channels=2']);
+    await load(['module-remap-source', `master=${sinkName(n)}.monitor`, `source_name=${micName(n)}`, props('source', micLabel(n))]);
+    this.log('info', `Virtual microphone "${micLabel(n)}" made`);
   }
 
   /** Takes away what the app made: call at quit. */
   async dispose(): Promise<void> {
-    await this.setMic(false).catch(() => undefined);
+    for (const n of [...this.modules.keys()]) await this.setMic(n, false).catch(() => undefined);
   }
 
   /** The same, at once: used as the app ends, which mustn't wait. Each pactl call takes a few milliseconds. */
   disposeNow(): void {
-    for (const m of this.modules.splice(0).reverse()) {
+    for (const mods of this.modules.values()) for (const m of [...mods].reverse()) {
       try { execFileSync('pactl', ['unload-module', String(m)], { timeout: 3000, stdio: 'ignore' }); } catch { /* already gone */ }
     }
+    this.modules.clear();
   }
 }

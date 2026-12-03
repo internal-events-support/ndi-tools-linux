@@ -68,6 +68,14 @@ const SETTINGS_FILE = path.join(app.getPath('userData'), 'settings.json');
 const DEFAULTS: Settings = { autoUpdate: true, reopen: [], tools: {} };
 let settings: Settings = DEFAULTS;
 try { settings = { ...DEFAULTS, ...(JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')) as Partial<Settings>) }; } catch { /* first run */ }
+// Webcam Input was one window ("webcam") before there were four cameras: it becomes camera 1.
+if (settings.tools.webcam && !settings.tools['webcam-1']) {
+  settings.tools['webcam-1'] = settings.tools.webcam;
+  if (settings.tools['webcam:bounds']) settings.tools['webcam-1:bounds'] = settings.tools['webcam:bounds'];
+}
+delete settings.tools.webcam;
+delete settings.tools['webcam:bounds'];
+settings.reopen = settings.reopen.map((r) => (r.key === 'webcam' ? { ...r, key: 'webcam-1' } : r));
 let saveTimer: NodeJS.Timeout | undefined;
 function save(): void {
   clearTimeout(saveTimer);
@@ -185,6 +193,12 @@ function openTool(tool: ToolId, key = '', init?: Record<string, unknown>): strin
     // The first free number, so "Studio Monitor 2" keeps its settings from last time.
     let n = 1;
     while (tools.has(`${tool}-${n}`)) n++;
+    if (info.max && n > info.max) {
+      // All of them are open: the last one comes to the front.
+      const last = tools.get(`${tool}-${info.max}`)?.win;
+      if (last && !last.isDestroyed()) last.focus();
+      throw new Error(`All ${info.max} ${info.name} windows are open`);
+    }
     key = `${tool}-${n}`;
   }
   // Settings to start a new window with, over what it had last time (e.g. the source to show).
@@ -207,7 +221,7 @@ function openTool(tool: ToolId, key = '', init?: Record<string, unknown>): strin
   win.on('closed', () => {
     tools.delete(key);
     // The virtual microphone is Webcam Input's: it goes when the window does.
-    if (tool === 'webcam' && !quitting) void webcam.setMic(false);
+    if (tool === 'webcam' && !quitting) void webcam.setMic(Number(n ?? 1), false);
     // The discovery server runs while its window is open.
     if (tool === 'discovery' && !quitting) void discovery.stop();
     if (!quitting) { settings.reopen = settings.reopen.filter((r) => r.key !== key); save(); }
@@ -317,8 +331,13 @@ const HANDLERS: Record<string, Handler> = {
   },
   // Webcam Input
   webcamSystem: () => webcam.system(),
-  webcamSetUp: async (_e, always: boolean) => { await webcam.setUp(always); broadcast('webcam'); },
-  webcamMic: async (_e, on: boolean) => { await webcam.setMic(on); broadcast('webcam'); },
+  webcamSetUp: async (_e, always: boolean) => {
+    // The windows let go of their cameras first: v4l2loopback can't be loaded again while one is open.
+    broadcast('webcam', { release: true });
+    await new Promise((r) => setTimeout(r, 500));
+    try { await webcam.setUp(always); } finally { broadcast('webcam'); }
+  },
+  webcamMic: async (_e, n: number, on: boolean) => { await webcam.setMic(n, on); broadcast('webcam'); },
   // Discovery Server
   discoveryState: () => discovery.state(),
   discoveryStart: (_e, port: number, bind: string) => discovery.start(port, bind),
