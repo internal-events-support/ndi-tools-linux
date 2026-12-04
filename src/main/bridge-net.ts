@@ -41,6 +41,9 @@ export function wrap(socket: net.Socket, passphrase: string): Peer {
   let sendN = 0n, recvN = 0n;
   let buf: Buffer = Buffer.alloc(0);
   let open = false, closed = false, gotFirst = false;
+  // Kept: once the socket closes it no longer knows.
+  let addr = socket.remoteAddress ?? '';
+  socket.once('connect', () => { addr = socket.remoteAddress ?? addr; });
   socket.setNoDelay(true);
   socket.setKeepAlive(true, 10_000);
 
@@ -60,7 +63,7 @@ export function wrap(socket: net.Socket, passphrase: string): Peer {
     },
     sendJson(type, value) { return peer.send(type, Buffer.from(JSON.stringify(value))); },
     buffered: () => socket.writableLength,
-    address: () => `${socket.remoteAddress ?? ''}`.replace(/^::ffff:/, ''),
+    address: () => (socket.remoteAddress ?? addr).replace(/^::ffff:/, ''),
     close(reason = 'Closed') {
       if (closed) return;
       closed = true;

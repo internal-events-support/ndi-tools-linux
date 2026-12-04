@@ -66,7 +66,7 @@ The Router makes four NDI sources of its own, its outputs. Each can be switched 
 
 Bridge carries NDI sources between two copies of NDI Tools for Linux, over the internet or between networks that can't see each other. One side hosts and the other joins, with the same key. Each side chooses which of its sources to share, and the other side turns on the ones it wants: each arrives as an NDI source of its own, named after the computer it came from.
 
-Pictures go as H.264 and sound as Opus, encrypted with the key. Only sources the other side has turned on are sent. When the line can't keep up, pictures are dropped until the next key frame rather than shown broken.
+Pictures go as H.264 and sound as Opus, encrypted with the key. Only sources the other side has turned on are sent. What arrives is held back a little (half a second unless you change it) and played out at the sender's own pace, so an uneven line doesn't show. When the line is too slow, Bridge notices the delay growing, pauses pictures until it clears, and sends them at a rate the line can carry, while the sound carries on. If the other side goes quiet, Bridge says so, and after 20 seconds the joining side starts again by itself.
 
 The hosting side needs a TCP port the other side can reach (5990 unless you change it). On a home or office network, forward it on the router to the hosting computer. Bridge only works with NDI Tools for Linux: NDI's own Bridge uses a protocol that isn't open.
 

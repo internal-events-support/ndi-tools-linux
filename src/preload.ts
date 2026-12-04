@@ -4,11 +4,22 @@
 import { ipcRenderer } from 'electron';
 import path from 'node:path';
 import { loadNdi } from '@neriftafu/app-core/main/ndi';
+import fs from 'node:fs';
 import os from 'node:os';
 import * as bridgeNet from './main/bridge-net';
 
 const CHANNELS = ['sources', 'ndi', 'log', 'tools', 'update', 'settings', 'access', 'vlc', 'webcam', 'discovery', 'record', 'web'];
 const root = path.join(__dirname, '..');
+
+/** This computer's name as NDI gives it: the machine name in NDI's settings if one is set, else the hostname. */
+function machineName(): string {
+  try {
+    const file = path.join(process.env.NDI_CONFIG_DIR || path.join(os.homedir(), '.ndi'), 'ndi-config.v1.json');
+    const name = (JSON.parse(fs.readFileSync(file, 'utf8')) as { ndi?: { machinename?: unknown } }).ndi?.machinename;
+    if (typeof name === 'string' && name.trim()) return name.trim().toUpperCase();
+  } catch { /* none set */ }
+  return os.hostname().toUpperCase();
+}
 
 const nt = {
   call: <T = unknown>(name: string, ...args: unknown[]): Promise<T> => ipcRenderer.invoke('nt', name, ...args) as Promise<T>,
@@ -36,7 +47,7 @@ const native = {
     return v4l2;
   },
   /** Bridge's encrypted connections (the page can't open sockets itself). */
-  bridge: { host: bridgeNet.host, join: bridgeNet.join, hostname: () => os.hostname().toUpperCase() },
+  bridge: { host: bridgeNet.host, join: bridgeNet.join, hostname: machineName },
 };
 
 Object.assign(window, { nt, native });
