@@ -1,48 +1,45 @@
 // Router: NDI sources of our own ("outputs") that pass whoever watches them on to one of eight chosen sources, switched
 // at will, like NDI Router. Nothing is re-encoded: NDI's routing moves the receivers across (see the addon's Router).
 //
-// The outputs are along the top: choose one, then click a source to send it there. Sources show a live picture (NDI's
-// small proxy). Presets keep every output's source, to recall in one click. The outputs exist while this window is
-// open.
-import { h, icon, iconButton, menu, textField, type MenuItem } from '@neriftafu/app-core/ui/kit';
+// A crosspoint grid: a row for each source (with a small live picture), a column for each output, and a point where
+// they cross. The side panel has the chosen output (its picture, name and receivers) and the presets. The outputs
+// exist while this window is open.
+import { button, h, iconButton, textField } from '@neriftafu/app-core/ui/kit';
 import type { NdiRouter } from '@neriftafu/app-core/main/ndi';
-import type { Source } from '../shared/types';
-import { frame, onSources, sources, splitName, toast, toolState, windowTitle } from './common';
+import { field, frame, onSources, sources, sourcePopup, splitName, toast, toolState, windowTitle } from './common';
 import { nt } from './env';
 import { ndi, Feeds, type Feed } from './receivers';
 import { VideoGL } from './video';
 
-const SOURCES = 8, OUTPUTS = 4, PRESETS = 6;
+const SOURCES = 8, OUTPUTS = 4;
+interface Preset { name: string; routes: number[] }
 interface State {
   /** The eight sources (full names), '' for an empty one. */
   sources: string[];
-  /** Each output's name, and the source slot it goes to (−1: nowhere). */
+  /** Each output's name, and the source row it goes to (−1: nothing). */
   outputs: { name: string; route: number }[];
-  presets: (number[] | null)[];
+  presets: (Preset | number[] | null)[];
   selected: number;
 }
 const { state: s, save } = await toolState<State>({
   sources: Array(SOURCES).fill(''),
   outputs: Array.from({ length: OUTPUTS }, (_, i) => ({ name: `Router ${i + 1}`, route: -1 })),
-  presets: Array(PRESETS).fill(null),
+  presets: [],
   selected: 0,
 });
+// Presets were six slots of routes; now a list with names.
+s.presets = s.presets.flatMap((p, i) => (!p ? [] : Array.isArray(p) ? [{ name: `Preset ${i + 1}`, routes: p }] : [p]));
+const presets = s.presets as Preset[];
 document.title = windowTitle;
 const ME = window.native.bridge.hostname();
 /** An output's full NDI name, as NDI shows it (its machine name can be set apart from the computer's). */
 const fullName = (name: string) => sources().find((x) => splitName(x.name).name === name && x.address.startsWith('127.'))?.name ?? `${ME} (${name})`;
 
 const f = frame('Router');
-const outGrid = h('div.rt-outputs');
-const srcGrid = h('div.rt-sources');
-const presetRow = h('div.rt-presets');
-const srcHint = h('span.rt-hint');
+const grid = h('div.rt-grid');
+const side = h('aside.side');
 const canvas = h('canvas.rt-canvas') as HTMLCanvasElement;
-const page = h('div.rt',
-  h('section.rt-sec', h('div.rt-head', h('h2', 'Outputs'), h('span.rt-hint', 'NDI sources of this computer: choose one, then a source for it')), outGrid),
-  h('section.rt-sec', h('div.rt-head', h('h2', 'Sources'), srcHint), srcGrid),
-  h('section.rt-sec', h('div.rt-head', h('h2', 'Presets'), h('span.rt-hint', 'Click an empty one to keep what’s routed now; click a kept one to bring it back; right-click to replace or clear')), presetRow));
-f.body.append(page, canvas);
+f.body.append(h('div.split', h('div.rt-main', grid), side), canvas);
 
 // ---- the outputs: NDI routing sources ----------------------------------------------------------------------------------
 const lib = ndi();
@@ -56,7 +53,7 @@ function makeRouter(i: number): void {
   if (!lib.ndi) return;
   try { routers[i] = new lib.ndi.Router(s.outputs[i].name.trim() || `Router ${i + 1}`); } catch (e) { toast((e as Error).message, 'bad'); }
 }
-/** Each output to its slot's source, where that's changed. */
+/** Each output to its row's source, where that's changed. */
 function applyRoutes(): void {
   s.outputs.forEach((o, i) => {
     const r = routers[i];
@@ -71,155 +68,143 @@ function applyRoutes(): void {
 for (let i = 0; i < OUTPUTS; i++) makeRouter(i);
 applyRoutes();
 
-// ---- choosing and routing -----------------------------------------------------------------------------------------------
-function chooseSource(slot: number, at: HTMLElement): void {
-  const items: (MenuItem | null)[] = [];
-  const byMachine = new Map<string, Source[]>();
-  // Not this window's own outputs: a router sent to itself goes nowhere.
-  const own = new Set(s.outputs.map((o) => fullName(o.name)));
-  for (const x of sources().filter((x) => !own.has(x.name))) { const m = splitName(x.name).machine || 'Other'; byMachine.set(m, [...(byMachine.get(m) ?? []), x]); }
-  for (const [m, l] of [...byMachine].sort(([a], [b]) => a.localeCompare(b))) {
-    items.push({ label: m, disabled: true });
-    for (const x of l.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))) items.push({ label: splitName(x.name).name, onClick: () => setSource(slot, x.name), shortcut: s.sources[slot] === x.name ? '✓' : undefined });
-  }
-  if (!byMachine.size) items.push({ label: 'No NDI sources found', disabled: true });
-  if (s.sources[slot]) items.push(null, { label: 'Empty this slot', onClick: () => setSource(slot, '') });
-  menu(at, items);
-  const m = document.body.lastElementChild as HTMLElement;
-  m.classList.add('src-menu');
-  for (const b of m.querySelectorAll<HTMLButtonElement>('button')) if (b.disabled && byMachine.has(b.textContent ?? '')) b.classList.add('menu-head'); else if (!b.disabled && !b.textContent?.startsWith('Empty')) b.classList.add('menu-src');
-}
-function setSource(slot: number, name: string): void {
-  s.sources[slot] = name;
-  // Empty: outputs sent there go nowhere.
-  if (!name) for (const o of s.outputs) if (o.route === slot) o.route = -1;
+function route(out: number, row: number): void {
+  s.outputs[out].route = row;
   save();
   applyRoutes();
   render();
 }
-function route(slot: number): void {
-  const o = s.outputs[s.selected];
-  o.route = o.route === slot ? -1 : slot;
-  save();
-  applyRoutes();
-  render();
-}
-const current = () => s.outputs.map((o) => o.route);
-const same = (a: number[], b: number[]) => a.length === b.length && a.every((x, i) => x === b[i]);
-function savePreset(i: number): void { s.presets[i] = current(); save(); render(); toast(`Preset ${i + 1} kept`); }
-function recall(i: number): void {
-  const p = s.presets[i];
-  if (!p) return;
-  p.forEach((r, j) => { if (s.outputs[j]) s.outputs[j].route = r; });
-  save();
-  applyRoutes();
-  render();
-}
+function select(out: number): void { s.selected = out; save(); render(); }
 
-// ---- drawing the page ---------------------------------------------------------------------------------------------------
-const srcLabel = (name: string) => (name ? splitName(name).name : '');
+// ---- the grid -------------------------------------------------------------------------------------------------------------
+// Source popups are kept between renders, so an open one isn't pulled away as sources come and go.
+const pickers = Array.from({ length: SOURCES }, (_, i) => sourcePopup(s.sources[i], (v) => {
+  s.sources[i] = v;
+  // Emptied: outputs on it go to nothing.
+  if (!v) for (const o of s.outputs) if (o.route === i) o.route = -1;
+  save();
+  applyRoutes();
+  render();
+}, { none: 'Choose a source…', cls: 'rt-pick' }));
+
 function render(): void {
   const here = new Set(sources().map((x) => x.name));
-  const sel = s.outputs[s.selected];
-  srcHint.textContent = `Click one to send ${sel?.name ?? 'the output'} there (or press 1–8)`;
-
-  outGrid.replaceChildren(...s.outputs.map((o, i) => {
-    const src = o.route >= 0 ? s.sources[o.route] : '';
-    const n = routers[i]?.connections() ?? 0;
-    const name = textField(o.name, (v) => {
-      const nv = v.trim() || `Router ${i + 1}`;
-      if (s.outputs.some((x, j) => j !== i && x.name === nv)) { toast('Another output has that name', 'bad'); render(); return; }
-      o.name = nv; save(); makeRouter(i); applyRoutes(); render();
-    }, { cls: 'rt-out-name' });
-    (name.el as HTMLInputElement).title = 'Rename';
-    const card = h('div.rt-out' + (i === s.selected ? '.on' : ''),
-      h('div.rt-thumb', { dataset: { src } }, src ? null : h('span', 'Not routed')),
-      h('div.rt-out-body',
-        h('div.rt-out-top', h('span.rt-num', String(i + 1)), name.el, h('span.rt-n', { title: 'Receivers watching it' }, icon('eye'), String(n))),
-        h('div.rt-out-src', src ? h('span', '→ ', h('b', srcLabel(src)), h('span.s-dim', `  ${splitName(src).machine}`)) : h('span.s-dim', 'Goes nowhere')),
-        h('div.rt-out-ndi', fullName(o.name))));
-    card.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('input')) return; s.selected = i; save(); render(); });
-    return card;
-  }));
-
-  srcGrid.replaceChildren(...s.sources.map((name, i) => {
-    const to = s.outputs.map((o, j) => (o.route === i ? j : -1)).filter((j) => j >= 0);
+  const head = h('div.rt-row.rt-headrow',
+    h('div.rt-srccol', 'Source'),
+    ...s.outputs.map((o, i) => {
+      const b = h('button.rt-outhead' + (i === s.selected ? '.on' : ''), { title: `${fullName(o.name)}\nClick for its settings` }, o.name);
+      b.addEventListener('click', () => select(i));
+      return b;
+    }));
+  const rows = s.sources.map((name, r) => {
     const away = !!name && !here.has(name);
-    const change = iconButton('chevronDown', (e) => { e.stopPropagation(); chooseSource(i, change); }, name ? 'Change the source' : 'Choose a source', 'plain');
-    const tile = h('div.rt-src' + (sel?.route === i ? '.on' : '') + (name ? '' : '.empty') + (away ? '.away' : ''),
-      h('div.rt-thumb', { dataset: { src: away ? '' : name } }, name ? (away ? h('span', 'Not found now') : null) : h('span.rt-add', icon('plus'), 'Choose a source')),
-      h('div.rt-src-foot',
-        h('span.rt-num', String(i + 1)),
-        h('span.rt-src-text', h('span.rt-name', name ? srcLabel(name) : 'Empty'), name ? h('span.rt-machine', splitName(name).machine) : null),
-        to.length ? h('span.rt-to', ...to.map((j) => h('i', { title: s.outputs[j].name }, String(j + 1)))) : null,
-        change));
-    tile.title = name ? `${name}\nClick: send ${sel?.name} here` : '';
-    tile.addEventListener('click', () => (name ? route(i) : chooseSource(i, change)));
-    tile.addEventListener('contextmenu', (e) => { e.preventDefault(); chooseSource(i, change); });
-    return tile;
-  }));
-
-  const now = current();
-  presetRow.replaceChildren(...s.presets.map((p, i) => {
-    const on = !!p && same(p, now);
-    const b = h('button.rt-preset' + (p ? '.set' : '') + (on ? '.on' : ''),
-      h('b', String(i + 1)),
-      h('span', p ? p.map((r) => (r >= 0 && s.sources[r] ? srcLabel(s.sources[r]) : '–')).join(' · ') : 'Keep what’s routed'));
-    b.title = p ? s.outputs.map((o, j) => `${o.name} → ${p[j] >= 0 && s.sources[p[j]] ? s.sources[p[j]] : 'nowhere'}`).join('\n') : `Keep what’s routed now as preset ${i + 1}`;
-    b.addEventListener('click', () => (p ? recall(i) : savePreset(i)));
-    b.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      menu({ x: e.clientX, y: e.clientY }, [{ label: `Keep what’s routed now as preset ${i + 1}`, onClick: () => savePreset(i) }, { label: 'Clear', disabled: !p, onClick: () => { s.presets[i] = null; save(); render(); } }]);
-    });
-    return b;
-  }));
-  syncFeeds();
+    return h('div.rt-row' + (name ? '' : '.empty'),
+      h('div.rt-srccol',
+        h('span.rt-key', String(r + 1)),
+        h('div.rt-thumb', { dataset: { src: name && !away ? name : '' } }),
+        h('div.rt-src', pickers[r].el, away ? h('span.s-warn.rt-note', 'Not found now') : null)),
+      ...s.outputs.map((o, i) => crosspoint(i, r, !name)));
+  });
+  const none = h('div.rt-row.rt-none',
+    h('div.rt-srccol', h('span.rt-key'), h('span.s-dim', 'Nothing')),
+    ...s.outputs.map((_, i) => crosspoint(i, -1, false)));
+  grid.replaceChildren(head, ...rows, none);
+  renderSide();
 }
 
-// ---- live pictures: NDI's proxies, drawn into each tile's picture box on one canvas over the page ------------------------
+function crosspoint(out: number, row: number, disabled: boolean): HTMLElement {
+  const o = s.outputs[out];
+  const input = h('input', { type: 'radio', name: `out-${out}` }) as HTMLInputElement;
+  input.checked = o.route === row;
+  input.disabled = disabled;
+  input.title = row < 0 ? `${o.name}: nothing` : `${o.name}: ${s.sources[row] ? splitName(s.sources[row]).name : 'empty'}`;
+  input.addEventListener('change', () => route(out, row));
+  const cell = h('label.rt-cell.radio' + (out === s.selected ? '.sel' : ''), input);
+  return cell;
+}
+
+// ---- the side panel: the chosen output, and presets -------------------------------------------------------------------
+const outName = textField('', (v) => {
+  const i = s.selected;
+  const nv = v.trim() || `Router ${i + 1}`;
+  if (s.outputs.some((x, j) => j !== i && x.name === nv)) { toast('Another output has that name', 'bad'); outName.set(s.outputs[i].name); return; }
+  s.outputs[i].name = nv;
+  save();
+  makeRouter(i);
+  applyRoutes();
+  render();
+}, { placeholder: 'Router 1' });
+const receivers = h('span');
+
+function renderSide(): void {
+  const o = s.outputs[s.selected];
+  const src = o.route >= 0 ? s.sources[o.route] : '';
+  outName.set(o.name);
+  receivers.textContent = String(routers[s.selected]?.connections() ?? 0);
+  const now = s.outputs.map((x) => x.route);
+  const presetRows = presets.map((p, i) => {
+    const on = p.routes.length === now.length && p.routes.every((r, j) => r === now[j]);
+    const what = s.outputs.map((x, j) => `${x.name}: ${p.routes[j] >= 0 && s.sources[p.routes[j]] ? splitName(s.sources[p.routes[j]]).name : 'nothing'}`).join('\n');
+    const recall = button(on ? 'On now' : 'Recall', () => {
+      p.routes.forEach((r, j) => { if (s.outputs[j]) s.outputs[j].route = r; });
+      save(); applyRoutes(); render();
+    }, 'sm');
+    recall.disabled = on;
+    const del = iconButton('x', () => { presets.splice(i, 1); save(); render(); }, 'Delete', 'plain');
+    return h('div.line.rt-preset', { title: what }, h('span', p.name), h('span.rt-preset-btns', recall, del));
+  });
+  side.replaceChildren(
+    h('div.side-group',
+      h('h3', 'Output'),
+      h('div.rt-preview', { dataset: { src: src || '' } }, src ? null : h('span', 'Nothing')),
+      field('Name', outName.el),
+      h('div.line', h('span.s-dim', 'NDI source'), h('span.rt-ndi', fullName(o.name))),
+      h('div.line', h('span.s-dim', 'Showing'), h('span', src ? splitName(src).name : 'Nothing')),
+      h('div.line', h('span.s-dim', 'Receivers'), receivers)),
+    h('div.side-group',
+      h('h3', 'Presets'),
+      ...(presetRows.length ? presetRows : [h('p.note', 'None yet.')]),
+      button('Keep the current routing', () => {
+        presets.push({ name: `Preset ${presets.length + 1}`, routes: s.outputs.map((x) => x.route) });
+        save(); render();
+      })),
+    h('p.note', 'Keys: 1–8 send the chosen output to that source, 0 to nothing. Shift+1–4 choose the output.'));
+}
+
+// ---- live pictures: NDI's proxies, drawn on one canvas over the page ----------------------------------------------------
 let gl: VideoGL | null = null;
 try { gl = new VideoGL(canvas, true); } catch { nt.log('warn', 'Router: no pictures here (no WebGL2)'); }
 const feeds = new Feeds(windowTitle);
 const shown = new Map<string, Feed | null>();
-/** A proxy feed for each source in a slot (shared by the outputs' pictures). */
-function syncFeeds(): void {
-  if (!gl) return;
+setInterval(() => {
+  if (!gl || document.visibilityState !== 'visible') return;
   const want = new Set(s.sources.filter(Boolean));
   for (const [name, fd] of shown) if (!want.has(name)) { feeds.release(fd, gl); shown.delete(name); }
   for (const name of want) if (!shown.has(name)) shown.set(name, feeds.get(name, true));
-}
-setInterval(() => {
-  if (!gl || document.visibilityState !== 'visible') return;
   feeds.pump(gl, performance.now());
   const base = f.body.getBoundingClientRect();
   const items: { slot: string; rect: { x: number; y: number; w: number; h: number } }[] = [];
-  for (const el of page.querySelectorAll<HTMLElement>('.rt-thumb')) {
+  for (const el of f.body.querySelectorAll<HTMLElement>('[data-src]')) {
     const fd = el.dataset.src ? shown.get(el.dataset.src) : null;
     if (!fd) continue;
     const r = el.getBoundingClientRect();
-    // Only what's in view (the page scrolls under the canvas).
-    const top = Math.max(r.top, base.top), bottom = Math.min(r.bottom, base.bottom);
-    if (bottom <= top) continue;
+    // Only what's in view (the grid and the side panel scroll under the canvas).
+    const scroller = el.closest('.rt-main, .side')!.getBoundingClientRect();
+    if (r.bottom <= scroller.top || r.top >= scroller.bottom) continue;
     items.push({ slot: fd.key, rect: { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height } });
   }
   gl.draw(items);
 }, 40);
-// How many receivers each output has, once a second.
-setInterval(() => {
-  s.outputs.forEach((_, i) => {
-    const el = outGrid.children[i]?.querySelector('.rt-n');
-    if (el) el.lastChild!.textContent = String(routers[i]?.connections() ?? 0);
-  });
-}, 1000);
+setInterval(() => { receivers.textContent = String(routers[s.selected]?.connections() ?? 0); }, 1000);
 
-// Keys: 1–8 send the chosen output to that source; Shift+1–4 choose the output.
 addEventListener('keydown', (e) => {
-  if ((e.target as HTMLElement).closest('input')) return;
-  if (e.shiftKey && /^Digit[1-4]$/.test(e.code)) { s.selected = Number(e.code.slice(5)) - 1; save(); render(); return; }
+  if (e.target instanceof Element && e.target.closest('input:not([type=radio]), select')) return;
+  if (e.shiftKey && /^Digit[1-4]$/.test(e.code)) { select(Number(e.code.slice(5)) - 1); return; }
   const n = Number(e.key);
-  if (Number.isInteger(n) && n >= 1 && n <= SOURCES && s.sources[n - 1]) route(n - 1);
+  if (e.key === '0') route(s.selected, -1);
+  else if (Number.isInteger(n) && n >= 1 && n <= SOURCES && s.sources[n - 1]) route(s.selected, n - 1);
 });
 
-onSources(() => { applyRoutes(); if (!(document.activeElement as HTMLElement | null)?.closest('input')) render(); });
+onSources(() => { applyRoutes(); if (!(document.activeElement as HTMLElement | null)?.closest('input, select')) render(); });
 addEventListener('beforeunload', () => { for (const r of routers) r?.destroy(); feeds.dispose(gl ?? undefined); });
 render();

@@ -58,9 +58,9 @@ The cameras need `v4l2loopback`. Some kernels have it already; otherwise install
 
 ## Router
 
-![The Router, sending Jupiter to the dome, Earthrise to the lobby and the telescope to the stream](docs/images/router.png)
+![The Router's grid, sending Jupiter to the dome, Earthrise to the lobby and the telescope to the stream](docs/images/router.png)
 
-The Router makes four NDI sources of its own. Each can be switched to any of eight sources you choose, so the app watching it changes picture without anyone touching it. Choose an output at the top, then click a source (or press 1 to 8). NDI moves the receivers across itself, so nothing is re-encoded. Presets keep where every output goes, for one click later. The outputs exist while the Router window is open.
+The Router makes four NDI sources of its own, its outputs. Each can be switched to any of eight sources you choose, so whatever is watching it changes picture without anyone touching it. Choose the sources in the column on the left, then click where a source's row crosses an output's column to send that output there. NDI moves the receivers across itself, so nothing is re-encoded. Click an output's name for its picture, name and receivers. Keep the current routing as a preset to bring it back later in one click. The outputs exist while the Router window is open.
 
 ## Bridge
 
