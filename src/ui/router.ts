@@ -29,6 +29,8 @@ const { state: s, save } = await toolState<State>({
 });
 document.title = windowTitle;
 const ME = window.native.bridge.hostname();
+/** An output's full NDI name, as NDI shows it (its machine name can be set apart from the computer's). */
+const fullName = (name: string) => sources().find((x) => splitName(x.name).name === name && x.address.startsWith('127.'))?.name ?? `${ME} (${name})`;
 
 const f = frame('Router');
 const outGrid = h('div.rt-outputs');
@@ -74,7 +76,7 @@ function chooseSource(slot: number, at: HTMLElement): void {
   const items: (MenuItem | null)[] = [];
   const byMachine = new Map<string, Source[]>();
   // Not this window's own outputs: a router sent to itself goes nowhere.
-  const own = new Set(s.outputs.map((o) => `${ME} (${o.name})`));
+  const own = new Set(s.outputs.map((o) => fullName(o.name)));
   for (const x of sources().filter((x) => !own.has(x.name))) { const m = splitName(x.name).machine || 'Other'; byMachine.set(m, [...(byMachine.get(m) ?? []), x]); }
   for (const [m, l] of [...byMachine].sort(([a], [b]) => a.localeCompare(b))) {
     items.push({ label: m, disabled: true });
@@ -135,7 +137,7 @@ function render(): void {
       h('div.rt-out-body',
         h('div.rt-out-top', h('span.rt-num', String(i + 1)), name.el, h('span.rt-n', { title: 'Receivers watching it' }, icon('eye'), String(n))),
         h('div.rt-out-src', src ? h('span', '→ ', h('b', srcLabel(src)), h('span.s-dim', `  ${splitName(src).machine}`)) : h('span.s-dim', 'Goes nowhere')),
-        h('div.rt-out-ndi', `${ME} (${o.name})`)));
+        h('div.rt-out-ndi', fullName(o.name))));
     card.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('input')) return; s.selected = i; save(); render(); });
     return card;
   }));

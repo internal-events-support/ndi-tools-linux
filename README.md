@@ -1,93 +1,87 @@
 # NDI Tools for Linux
 
-NDI tools for Linux computers, in the same style as the other neriftafu apps. One app with a launcher; each tool
-opens in its own window, and several can run at once.
+NDI tools for Linux computers: Studio Monitor with a multiviewer, Screen Capture, Test Patterns, Webcam Input, Access Manager, Router, Bridge, a Discovery Server and NDI for VLC. It works like NDI Tools on Windows and macOS, which don't run on Linux. One app opens each tool in its own window, and several can run at once.
 
-| Tool | What it does |
-|---|---|
-| **Studio Monitor** | Watch and listen to an NDI source, or a **multiviewer** of 2 to 16 (click a tile to hear it, double-click to see it alone, right-click to choose its source). Its settings are NDI Studio Monitor's: **video** (delay, lowest latency, deinterlacing, low bandwidth, alpha and checkerboard, flips, safe areas, centre cross, the source's tally, connection reliability), **audio** (output, gain, delay, meter scale and channels, which channels go to the speakers), **output** (full screen on a chosen screen, 1:1, no border, quarters of the screen, always on top, sending what it shows as NDI, an overlay source as picture in picture or by its alpha), **recording** with NDI's recorder, and **web control** from a browser on another computer or phone. |
-| **Screen Capture** | Send a screen, a window or a camera on this computer as an NDI source, with this computer's sound or a microphone. On Wayland the desktop asks what to share. |
-| **Test Patterns** | All of NDI Test Patterns' patterns (601 and 709 bars, colour fields and windows, IRE fields and steps, multibursts, zone plates, pixel and needle patterns, ramps, crosshatch…), plus EBU and 100% bars, a checkerboard, a colour, a name slate and your own picture; with timecode, a frame counter, a moving box and a sync flash, and 1 kHz tone, left/right ident or a sync beep at a chosen level. |
-| **Webcam Input** | Up to four NDI sources as webcams (“NDI Webcam 1” to “4”) and microphones (“NDI Webcam Audio 1” to “4”) in video-call apps and browsers: one window each. |
-| **Access Manager** | NDI's settings for every app on this computer: groups, discovery servers, other computers to find sources on, how NDI receives (Reliable UDP, multi-TCP, UDP, TCP), multicast and network adapters. Saves as you go. |
-| **Router** | Four NDI sources of your own, each switched to any of eight chosen sources (and six presets), like NDI Router: receivers are moved across by NDI, nothing is re-encoded. |
-| **Bridge** | NDI sources to and from another NDI Tools for Linux, over the internet or between networks: one side hosts, the other joins with the same key. Each side shares the sources it chooses; the other gets the ones it turns on as NDI sources of its own. H.264 and Opus, encrypted. (Only with NDI Tools for Linux: NDI's own Bridge protocol isn't open.) |
-| **Discovery Server** | Runs NDI's discovery server, for networks where sources aren't found on their own. |
-| **NDI for VLC** | A VLC plugin that sends what VLC plays, picture and sound, as an NDI source. |
+![The launcher, with all nine tools](docs/images/app.png)
 
-Settings has an Activity log (sources found and lost, and anything that went wrong) and Updates. Installed copies
-update themselves from this repository's releases.
+**Download: [Linux AppImage](https://github.com/internal-events-support/ndi-tools-linux/releases/latest/download/NDI-Tools-for-Linux-x86_64.AppImage) · [Linux .deb](https://github.com/internal-events-support/ndi-tools-linux/releases/latest/download/NDI-Tools-for-Linux-amd64.deb)**
 
 ## Installing
 
-Download the `.deb` (Ubuntu, Debian) or the AppImage from the
-[latest release](https://github.com/internal-events-support/ndi-tools-linux/releases/latest).
+You need 64-bit Linux, such as Ubuntu or Debian. The app carries the NDI library, so there's nothing else to install for NDI.
 
-```bash
-sudo apt install ./NDI-Tools-for-Linux-amd64.deb
-```
+Install the .deb with `sudo apt install ./NDI-Tools-for-Linux-amd64.deb`, or use the AppImage. The AppImage needs FUSE: on Ubuntu 24.04 and later that's `sudo apt install libfuse2t64`. The .deb also puts the NDI plugin into VLC.
 
-The AppImage needs FUSE 2, which Ubuntu 24.04 and later don't have by default:
+To remove the app use your package manager. Its settings are left in `~/.config/NDI Tools for Linux`, and NDI's own settings in `~/.ndi`.
 
-```bash
-sudo apt install libfuse2t64
-```
+### Updates
 
-The app carries the NDI library: Linux has no NDI runtime to install. The `.deb` also puts the NDI plugin into VLC
-(VLC 3 from apt; VLC from the Snap store can't load outside plugins). From the AppImage, NDI for VLC installs the
-plugin itself.
+The app looks for updates when it starts and every six hours, but not while a tool is sending or showing something. It downloads them in the background and installs them when you quit. To install one sooner, press Update now in Settings → Updates.
 
-### The virtual webcam
+It never updates by itself while it's running, or as it starts. You can turn automatic updates off in Settings → Updates.
 
-Webcam Input's camera is a `v4l2loopback` device. Some kernels have it already; otherwise install it:
+## Studio Monitor
 
-```bash
-sudo apt install v4l2loopback-dkms
-```
+![A multiviewer of feeds from the observatory: Jupiter large, with Saturn, Mars, Earthrise, the telescope and a test card](docs/images/multiviewer.png)
 
-With Secure Boot on, the install asks for a password and the next restart asks for it again on a blue screen
-(“Enroll MOK”). Then press **Set up the virtual cameras** in Webcam Input; it makes four. The virtual microphone needs `pactl`
-(`pulseaudio-utils`), which the `.deb` recommends.
+Studio Monitor shows an NDI source with its sound, or a multiviewer of up to 16. Choose a source at the top. In the multiviewer, click a tile to hear it, double-click to see it alone, and right-click to choose its source. Double-click or F11 goes full screen. Open as many monitors as you like.
 
-## Bridge across the internet
+The buttons at the top record (with NDI's own recorder, to a .mov file), mute, choose what's shown over the picture, open the source's own settings page if it has one, and open the monitor's settings.
 
-The hosting side needs a TCP port others can reach: on a home or office network, forward it (5990 unless changed)
-on the router to the hosting computer. Both sides enter the same key (8 characters or more). Pictures are sent at
-up to the chosen rate (3 to 30 Mb/s for 1080p30, less for smaller pictures); when the line can't keep up, pictures
-are dropped until the next key frame rather than shown broken.
+![Monitor settings, on the Video page](docs/images/monitor-settings.png)
 
-## Using NDI for VLC
+| Page | Has |
+|---|---|
+| Video | Video delay, lowest latency, deinterlacing, low bandwidth, the alpha channel or a checkerboard behind it, flips, safe areas, a centre cross, the source's tally (a red or green border), connection reliability |
+| Audio | Output, gain, audio delay (with the picture, or its own), meter scale and channels, which channels go to the left and right |
+| Output | Full screen on a chosen screen, pixel for pixel, no window border, quarters of the screen, always on top, sending what it shows as an NDI source, and a second source over the picture (picture in picture, or by its alpha) |
+| Recording | Where recordings go |
+| Web control | Control every monitor from a browser on another computer or phone. While a monitor shows nothing, it shows the address and a QR code |
 
-Once the plugin is in, either:
+Web control is off until you turn it on, and anyone who can reach this computer can use it, so use it on a network you trust.
 
-- in **NDI for VLC**, turn on *Always send to NDI*, or press *Choose files…* to play files as NDI, or
-- in VLC: Tools › Preferences › Show all › Video › Output modules › *NDI video output*, and Audio › Output modules ›
-  *NDI audio output*, or
-- from a terminal: `vlc --vout=ndi --aout=ndi --ndi-name="Stage left" file.mp4`
+## Sending
 
-## Building
+**Screen Capture** sends a screen, a window or a camera as an NDI source, with this computer's sound or a microphone. On Wayland the desktop asks what to share.
 
-Needs Node 22, a C++ compiler, VLC's plugin headers (`libvlccore-dev`) and the NDI SDK for Linux:
+![Test Patterns sending SMPTE bars with timecode](docs/images/test-patterns.png)
 
-```bash
-npm ci
-bash node_modules/@neriftafu/app-core/native/ndi/fetch-sdk-linux.sh . ~/.cache/ndi-sdk   # accepts the NDI SDK licence
-npm run build          # the NDI and V4L2 addons, the app, and the VLC plugin
-npm start
-npm test
-npm run dist:linux     # AppImage and .deb in release/
-```
+**Test Patterns** has all of NDI Test Patterns' patterns: 601 and 709 bars, colour fields and windows, IRE fields and steps, multibursts, zone plates, pixel and needle patterns, ramps and a crosshatch. It also has EBU and 100% bars, a checkerboard, a colour, a name slate and your own picture. Over the pattern it can show the source name, timecode, a frame counter, a moving box and a flash once a second. The sound is a 1 kHz tone, a left/right ident or a beep with the flash, at a chosen level. Each window is its own source.
 
-Shared code (the design system, UI kit, NDI addon, updater) comes from
-[neriftafu-app-core](https://github.com/internal-events-support/neriftafu-app-core).
+**NDI for VLC** is a VLC plugin that sends what VLC plays as an NDI source. Its card on the launcher opens VLC sending to NDI. To send everything VLC plays, turn on Always send to NDI in its settings.
 
-## Releasing
+## Webcams
 
-```bash
-npm version <patch|minor|major> && git push --follow-tags
-```
+**Webcam Input** turns NDI sources into webcams and microphones for video-call apps and browsers: up to four, called NDI Webcam 1 to 4 and NDI Webcam Audio 1 to 4, one window each.
 
-The Release workflow builds the packages, checks they carry libndi and the VLC plugin and that the app starts, and
-publishes them with `latest-linux.yml`, where installed copies look for updates.
+The cameras need `v4l2loopback`. Some kernels have it already; otherwise install it with `sudo apt install v4l2loopback-dkms`. With Secure Boot on, the install asks for a password, and the next restart asks for it again on a blue screen (Enroll MOK). Then press Set up the virtual cameras in Webcam Input. The microphones need `pactl` (`pulseaudio-utils`), which the .deb asks for.
 
-NDI® is a registered trademark of Vizrt NDI AB. This app is not made or endorsed by Vizrt.
+## Router
+
+![The Router, sending Jupiter to the dome, Earthrise to the lobby and the telescope to the stream](docs/images/router.png)
+
+The Router makes four NDI sources of its own. Each can be switched to any of eight sources you choose, so the app watching it changes picture without anyone touching it. Choose an output at the top, then click a source (or press 1 to 8). NDI moves the receivers across itself, so nothing is re-encoded. Presets keep where every output goes, for one click later. The outputs exist while the Router window is open.
+
+## Bridge
+
+Bridge carries NDI sources between two copies of NDI Tools for Linux, over the internet or between networks that can't see each other. One side hosts and the other joins, with the same key. Each side chooses which of its sources to share, and the other side turns on the ones it wants: each arrives as an NDI source of its own, named after the computer it came from.
+
+Pictures go as H.264 and sound as Opus, encrypted with the key. Only sources the other side has turned on are sent. When the line can't keep up, pictures are dropped until the next key frame rather than shown broken.
+
+The hosting side needs a TCP port the other side can reach (5990 unless you change it). On a home or office network, forward it on the router to the hosting computer. Bridge only works with NDI Tools for Linux: NDI's own Bridge uses a protocol that isn't open.
+
+## Network
+
+**Access Manager** has NDI's settings for every app on this computer: the groups sources are sent and looked for in, discovery servers, other computers to look for sources on, how video comes in (Reliable UDP, multi-TCP, UDP or TCP), multicast and network adapters. Changes save as you make them, and NDI apps use them once they're restarted.
+
+**Discovery Server** runs NDI's discovery server, for networks where sources aren't found on their own, such as other subnets or networks that block multicast. Point other computers at the address it shows, in Access Manager › Discovery.
+
+## Activity
+
+Settings → Activity lists what the app has done: sources found and lost, recordings, cameras and microphones made, and anything that went wrong.
+
+## Development
+
+Building from source, how it works and cutting a release are in [docs/development.md](docs/development.md).
+
+NDI® is a registered trademark of Vizrt NDI AB. This app isn't made or endorsed by Vizrt.
