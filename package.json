@@ -1,6 +1,6 @@
 {
   "name": "ndi-tools-linux",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "NDI tools for Linux: Studio Monitor, Screen Capture, Test Patterns, Webcam Input, Access Manager and NDI for VLC",
   "homepage": "https://github.com/internal-events-support/ndi-tools-linux",
   "repository": {
